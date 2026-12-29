@@ -242,11 +242,11 @@ private extension UpdateButton {
 	
 	/// Presents the stored error as modal alert.
 	private func presentErrorModally() {
-		if let error = self.error, let window = self.window {
+		if let error = self.error, let window = self.window, let failedApp = self.app {
 			self.alert(for: error).beginSheetModal(for: window) { (response) in
 				switch ErrorAlertResponse(rawValue: response.rawValue) {
 				case .retry:
-					self.app?.performUpdate()
+					failedApp.performUpdate()
 				case .cancel, .none:
 					()
 				}

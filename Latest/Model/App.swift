@@ -191,7 +191,7 @@ extension App {
 		let attributedName = NSMutableAttributedString(string: name)
 		
 		if let queryString = query, let selectedRange = name.range(of: queryString, options: .caseInsensitive) {
-			attributedName.addAttribute(.foregroundColor, value: NSColor(resource: .fadedSearchText), range: NSMakeRange(0, name.count))
+			attributedName.addAttribute(.foregroundColor, value: NSColor(resource: .fadedSearchText), range: NSMakeRange(0, attributedName.length))
 			attributedName.removeAttribute(.foregroundColor, range: NSRange(selectedRange, in: name))
 		}
 		

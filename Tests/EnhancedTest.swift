@@ -124,3 +124,31 @@ extension EnhancedTest {
         XCTAssertEqual(AppListSnapshot.Group(App(bundle: bundle(), update: nil, isIgnored: false)), .installed)
     }
 }
+
+extension EnhancedTest {
+    @MainActor
+    func testProgressDoesNotOverwriteExtracting() {
+        let operation = SparkleUpdateOperation(bundleIdentifier: "test.fixture", appIdentifier: bundle().identifier)
+        operation.showDownloadDidReceiveExpectedContentLength(1000)
+        operation.showDownloadDidReceiveData(ofLength: 500)
+        operation.showDownloadDidStartExtractingUpdate()
+        let observed = expectation(description: "Delayed progress discarded")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            if case .extracting = operation.progressState {} else { XCTFail("Stale download state") }
+            observed.fulfill()
+        }
+        wait(for: [observed], timeout: 3)
+    }
+
+    @MainActor
+    func testAutomationSettingsCanRender() {
+        let controller = AutomationSettings.controller()
+        controller.view.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(controller.view.fittingSize.width, 300)
+    }
+
+    func testDirectoryMonitorSkipsUnavailableRoots() {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        XCTAssertNil(AppDirectory(url: root, queue: .main, onChange: { XCTFail("Unexpected event") }))
+    }
+}

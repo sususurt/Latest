@@ -18,71 +18,62 @@ class SparkleUpdateOperation: UpdateOperation, @unchecked Sendable {
 	// Callback to be called when the operation has been cancelled
 	fileprivate var cancellationCallback: (() -> Void)?
 	
-	/// Schedules an progress update notification.
-	private let progressScheduler: DispatchSourceUserDataAdd
-	
-	/// Initializes the operation with the given Sparkle app and handler
-	override init(bundleIdentifier: String, appIdentifier: App.Bundle.Identifier) {
-		self.progressScheduler = DispatchSource.makeUserDataAddSource(queue: .global())
-		super.init(bundleIdentifier: bundleIdentifier, appIdentifier: appIdentifier)
+    private var progressWork: DispatchWorkItem?
+    private var ended = false
 
-		// Delay notifying observers to only let that notification occur in a certain interval
-		self.progressScheduler.setEventHandler() { [weak self] in
-			guard let self = self else { return }
-			
-			// Notify the progress state
-			self.progressState = .downloading(loadedSize: Int64(self.receivedLength), totalSize: Int64(self.expectedContentLength))
-
-			// Delay the next call for 1 second
-			Thread.sleep(forTimeInterval: 1)
-		}
-		
-		self.progressScheduler.activate()
-	}
-	
-	
 	// MARK: - Operation Overrides
 	
 	override func execute() {
 		super.execute()
 		
 		// Gather app and app bundle
-		guard let bundle = Bundle(identifier: self.bundleIdentifier) else {
+		guard let bundle = Bundle(url: self.appIdentifier), bundle.bundleIdentifier == self.bundleIdentifier else {
 			self.finish(with: LatestError.updateInfoUnavailable)
 			return
 		}
 		
 		DispatchQueue.main.async {
-			// Instantiate a new updater that performs the update
+			guard !self.ended, !self.isCancelled else { return }
 			let updater = SPUUpdater(hostBundle: bundle, applicationBundle: bundle, userDriver: self, delegate: self)
 			
 			do {
 				try updater.start()
 			} catch let error {
 				self.finish(with: error)
+				return
 			}
 			
-			updater.checkForUpdates()
-			
 			self.updater = updater
+			updater.checkForUpdates()
 		}
 	}
 	
-	override func cancel() {
-		super.cancel()
-		
-		self.cancellationCallback?()
-		self.finish()
-	}
-	
-	override func finish() {
-		// Cleanup updater
-		self.updater = nil
-		
-		super.finish()
-	}
-	
-	
+    override func cancel() {
+        guard !isFinished else { return }
+        super.cancel()
+        finish()
+    }
+
+    override func finish() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.finish() }
+            return
+        }
+        guard !ended else { return }
+        ended = true
+        stopReporting()
+        let callback = cancellationCallback
+        cancellationCallback = nil
+        if isCancelled { callback?() }
+        updater = nil
+        super.finish()
+    }
+
+    private func stopReporting() {
+        progressWork?.cancel()
+        progressWork = nil
+    }
+
 	// MARK: - Downloading
 	
 	/// The estimated total length of the downloaded app bundle.
@@ -169,13 +160,22 @@ extension SparkleUpdateOperation: SPUUserDriver {
 	}
 	
 	private func scheduleProgressHandler() {
-		self.progressScheduler.add(data: 1)
+		guard progressWork == nil, !ended else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.ended else { return }
+            self.progressWork = nil
+            self.progressState = .downloading(loadedSize: Int64(clamping: self.receivedLength),
+                                              totalSize: Int64(clamping: self.expectedContentLength))
+        }
+        progressWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
 	}
 
 	
 	// MARK: - Installing Update
 	
 	func showDownloadDidStartExtractingUpdate() {
+		stopReporting()
 		self.progressState = .extracting(progress: 0)
 	}
 	
@@ -191,6 +191,7 @@ extension SparkleUpdateOperation: SPUUserDriver {
 	}
 	
 	func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
+		stopReporting()
 		self.progressState = .installing
 	}
 		

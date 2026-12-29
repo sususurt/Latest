@@ -63,7 +63,8 @@ final class Automation: NSObject, ObservableObject, NSMenuDelegate {
     }
     @Published private(set) var lastCheck = UserDefaults.standard.object(forKey: "Enhanced.last") as? Date
     @Published private(set) var apps: [App] = []
-    var nextCheck: Date? { interval.next(after: lastCheck ?? Date()) }
+    private let started = Date()
+    var nextCheck: Date? { interval.next(after: lastCheck ?? started) }
     var keepRunning: Bool { resident || interval != .manual }
 
     func start() {

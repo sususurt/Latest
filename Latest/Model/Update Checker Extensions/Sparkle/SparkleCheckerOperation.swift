@@ -84,6 +84,16 @@ class SparkleUpdateCheckerOperation: StatefulOperation, UpdateCheckerOperation, 
 		}
 	}
 	
+    override func finish() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.finish() }
+            return
+        }
+        guard !isFinished else { return }
+        updater = nil
+        super.finish()
+    }
+
 	fileprivate func finish(with appcastItem: SUAppcastItem) {
 		let version = Version(versionNumber: appcastItem.displayVersionString, buildNumber: appcastItem.versionString)
 		
@@ -106,9 +116,7 @@ class SparkleUpdateCheckerOperation: StatefulOperation, UpdateCheckerOperation, 
 			UpdateQueue.shared.addOperation(SparkleUpdateOperation(bundleIdentifier: app.bundleIdentifier, appIdentifier: app.identifier))
 		}))
 
-		DispatchQueue.main.async(execute: {
-			self.finish()
-		})
+		self.finish()
 	}
 }
 
@@ -123,15 +131,16 @@ extension SparkleUpdateCheckerOperation: SPUUserDriver {
 	
 	func showUpdateFound(with appcastItem: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
 		self.finish(with: appcastItem)
+		reply(.dismiss)
 	}
 		
 	func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) {
 		let nsError = error as NSError
 		if nsError.domain == SUSparkleErrorDomain && nsError.code == SUError.noUpdateError.rawValue, let appcastItem = nsError.userInfo[SPULatestAppcastItemFoundKey] as? SUAppcastItem {
 			self.finish(with: appcastItem)
+		} else {
+			self.finish(with: error)
 		}
-		
-		self.finish(with: error)
 		acknowledgement()
 	}
 	

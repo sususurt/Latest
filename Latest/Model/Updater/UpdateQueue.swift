@@ -59,7 +59,7 @@ class UpdateQueue: OperationQueue, @unchecked Sendable {
 			let previous = operation.completionBlock
             operation.completionBlock = { [weak operation] in
                 previous?()
-                let success = operation?.error == nil && operation?.isCancelled == false
+                let success = operation?.error == nil && operation?.isCancelled != true
                 DispatchQueue.main.async {
                     NotificationCenter.default.post(name: .latestQueueChanged, object: nil)
                     if success { UpdateCheckCoordinator.shared.run(.directory) }
