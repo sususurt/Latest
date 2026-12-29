@@ -17,31 +17,21 @@ class UpdateGroupCellView: NSTableCellView {
 	/// The visual effect view behind the section header.
 	@IBOutlet private weak var backgroundEffectView: NSVisualEffectView!
 	
-	/// The number formatter formatting the app counter
-	private static let numberFormatter = NumberFormatter()
+	@IBOutlet private weak var countField: NSTextField!
 
 	override func awakeFromNib() {
 		super.awakeFromNib()
 		if #available(macOS 26.0, *) {
 			backgroundEffectView.isHidden = true
 		}
+		titleField.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+		countField.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
 	}
-	
-	/// The section to be presented by this view.
+
 	var section: AppListSnapshot.Section? {
 		didSet {
-			guard let section = self.section else { return }
-			
-            let count = Self.numberFormatter.string(from: section.numberOfApps as NSNumber) ?? "0"
-            let title = NSMutableAttributedString(string: section.title, attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-                .foregroundColor: NSColor.secondaryLabelColor
-            ])
-            title.append(NSAttributedString(string: "   " + count, attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
-                .foregroundColor: NSColor.tertiaryLabelColor
-            ]))
-            titleField.attributedStringValue = title
-        }
-    }
+			titleField.stringValue = section?.title ?? ""
+			countField.stringValue = section?.numberOfApps.formatted() ?? ""
+		}
+	}
 }

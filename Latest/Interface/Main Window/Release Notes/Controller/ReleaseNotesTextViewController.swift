@@ -19,6 +19,15 @@ class ReleaseNotesTextViewController: NSViewController {
     /// The view displaying the release notes
     @IBOutlet var textView: NSTextView!
     
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        if #available(macOS 26, *) {
+            // WebKit imports both NSTextList metadata and literal tab-delimited markers.
+            // Tell TextKit to use those markers instead of drawing a second set.
+            textView.textContentStorage?.includesTextListMarkers = true
+        }
+    }
+
     /// Updates the view with the given release notes
     func set(_ string: NSAttributedString) {
         // Format the release notes
@@ -77,10 +86,12 @@ class ReleaseNotesTextViewController: NSViewController {
 			}
         }
         
-        // HTML imports can start with empty paragraphs before the first heading.
-        let prefix = (string.string as NSString).rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted)
-        if prefix.location != NSNotFound, prefix.location > 0 {
-            string.deleteCharacters(in: NSRange(location: 0, length: prefix.location))
+        // Trim blank lines only. Tabs on the first content line align list markers.
+        let text = string.string as NSString
+        let first = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted)
+        if first.location != NSNotFound, first.location > 0 {
+            let start = text.lineRange(for: first).location
+            string.deleteCharacters(in: NSRange(location: 0, length: start))
         }
         return string
     }

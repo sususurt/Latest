@@ -239,3 +239,73 @@ extension EnhancedTest {
         XCTAssertEqual(controller.textView.textStorage?.attribute(.link, at: 0, effectiveRange: nil) as? URL, link)
     }
 }
+
+extension EnhancedTest {
+    @MainActor
+    func testOrderedAndNestedBulletMarkersAreRenderedOnce() throws {
+        let controller = try XCTUnwrap(ReleaseNotesTextViewController.fromStoryboard())
+        _ = controller.view
+        let html = """
+        <ol><li>First</li><li>Second<ul><li>Nested</li></ul></li></ol>
+        <ul><li>One</li><li>Two</li></ul>
+        """
+        let done = expectation(description: "Imported ordered and unordered lists")
+        ReleaseNotesConverter.convert(html: html) { result in
+            defer { done.fulfill() }
+            guard case .success(let notes) = result else { return XCTFail("Expected HTML notes") }
+            controller.set(notes)
+            let view = controller.textView!
+            // A leading tab positions the first marker, even when a list opens the document.
+            XCTAssertEqual(view.string, notes.string)
+            XCTAssertTrue(view.string.hasPrefix("\t1\tFirst\n\t2\tSecond\n"))
+            XCTAssertTrue(view.string.contains("\t•\tOne\n\t•\tTwo"))
+            let nested = (view.string as NSString).range(of: "Nested")
+            guard nested.location != NSNotFound else { return XCTFail("Nested item missing") }
+            let style = view.textStorage?.attribute(.paragraphStyle, at: nested.location,
+                                                     effectiveRange: nil) as? NSParagraphStyle
+            XCTAssertEqual(style?.textLists.count, 2)
+            if #available(macOS 26, *) {
+                XCTAssertEqual(view.textContentStorage?.includesTextListMarkers, true)
+            }
+        }
+        wait(for: [done], timeout: 10)
+    }
+
+    @MainActor
+    func testNotesPreserveLiteralNumbersAndIndentedText() throws {
+        let controller = try XCTUnwrap(ReleaseNotesTextViewController.fromStoryboard())
+        _ = controller.view
+        let body = "\t1.0.7\n1 1 is a pair\n• • literal symbols\n  indented"
+        controller.set(NSAttributedString(string: "\n  \n" + body))
+        XCTAssertEqual(controller.textView.string, body)
+    }
+
+    @MainActor
+    func testGroupHeaderLaysOutCountSeparatelyAndUpdatesOnReuse() throws {
+        let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let previousWindow = Automation.shared.window
+        let previousDelegate = UpdateCheckCoordinator.shared.progressDelegate
+        defer {
+            Automation.shared.window = previousWindow
+            UpdateCheckCoordinator.shared.progressDelegate = previousDelegate
+        }
+        let window = try XCTUnwrap(storyboard.instantiateInitialController() as? MainWindowController)
+        let list = window.listViewController
+        _ = list.view
+        let cell = try XCTUnwrap(list.tableView.makeView(
+            withIdentifier: NSUserInterfaceItemIdentifier("MLMUpdateCellSectionIdentifier"),
+            owner: list) as? UpdateGroupCellView)
+        cell.section = .init(title: "Installed", shortTitle: "Installed", numberOfApps: 20)
+        cell.setFrameSize(NSSize(width: 300, height: cell.fittingSize.height))
+        cell.layoutSubtreeIfNeeded()
+        let labels = cell.subviews.compactMap { $0 as? NSTextField }
+        let title = try XCTUnwrap(labels.first { $0.stringValue == "Installed" })
+        let count = try XCTUnwrap(labels.first { $0.stringValue == 20.formatted() })
+        XCTAssertGreaterThanOrEqual(cell.fittingSize.height, 32)
+        XCTAssertFalse(title.frame.intersects(count.frame))
+        XCTAssertEqual(title.frame.midY, count.frame.midY, accuracy: 2)
+        cell.section = .init(title: "更新", shortTitle: "更新", numberOfApps: 1)
+        XCTAssertEqual(title.stringValue, "更新")
+        XCTAssertEqual(count.stringValue, 1.formatted())
+    }
+}

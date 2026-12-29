@@ -543,33 +543,43 @@
                                                     <tableColumnResizingMask key="resizingMask" resizeWithTable="YES"/>
                                                     <prototypeCellViews>
                                                         <tableCellView identifier="MLMUpdateCellSectionIdentifier" id="ZtS-Z9-Cu9" customClass="UpdateGroupCellView" customModule="Latest" customModuleProvider="target">
-                                                            <rect key="frame" x="10" y="0.0" width="380" height="26"/>
+                                                            <rect key="frame" x="10" y="0.0" width="380" height="34"/>
                                                             <autoresizingMask key="autoresizingMask" widthSizable="YES"/>
                                                             <subviews>
                                                                 <visualEffectView blendingMode="behindWindow" material="sidebar" state="followsWindowActiveState" translatesAutoresizingMaskIntoConstraints="NO" id="DVj-Eq-QBv">
-                                                                    <rect key="frame" x="0.0" y="0.0" width="380" height="26"/>
+                                                                    <rect key="frame" x="0.0" y="0.0" width="380" height="34"/>
                                                                 </visualEffectView>
                                                                 <textField wantsLayer="YES" focusRingType="none" horizontalHuggingPriority="20" verticalHuggingPriority="750" horizontalCompressionResistancePriority="20" textCompletion="NO" translatesAutoresizingMaskIntoConstraints="NO" id="xhF-6m-YCA">
-                                                                    <rect key="frame" x="20" y="5" width="324" height="16"/>
+                                                                    <rect key="frame" x="24" y="5" width="294" height="15"/>
                                                                     <textFieldCell key="cell" lineBreakMode="truncatingTail" title="&lt;dnl&gt;" allowsEditingTextAttributes="YES" id="NNm-bC-QYz">
                                                                         <font key="font" metaFont="systemMedium" size="13"/>
                                                                         <color key="textColor" name="secondaryLabelColor" catalog="System" colorSpace="catalog"/>
                                                                         <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
                                                                     </textFieldCell>
                                                                 </textField>
+                                                                <textField focusRingType="none" horizontalHuggingPriority="750" horizontalCompressionResistancePriority="1000" translatesAutoresizingMaskIntoConstraints="NO" id="aru-Hb-mZ1">
+                                                                    <rect key="frame" x="324" y="5" width="32" height="15"/>
+                                                                    <textFieldCell key="cell" lineBreakMode="clipping" title="20" id="I6a-LL-Gw3">
+                                                                        <font key="font" metaFont="smallSystem"/>
+                                                                        <color key="textColor" name="secondaryLabelColor" catalog="System" colorSpace="catalog"/>
+                                                                    </textFieldCell>
+                                                                </textField>
                                                             </subviews>
                                                             <constraints>
-                                                                <constraint firstItem="xhF-6m-YCA" firstAttribute="top" secondItem="ZtS-Z9-Cu9" secondAttribute="top" constant="5" id="GJp-Zp-KgO"/>
-                                                                <constraint firstAttribute="trailing" secondItem="xhF-6m-YCA" secondAttribute="trailing" constant="38" id="PuY-qX-7H7"/>
+                                                                <constraint firstItem="xhF-6m-YCA" firstAttribute="top" secondItem="ZtS-Z9-Cu9" secondAttribute="top" constant="14" id="GJp-Zp-KgO"/>
+                                                                <constraint firstItem="aru-Hb-mZ1" firstAttribute="leading" secondItem="xhF-6m-YCA" secondAttribute="trailing" constant="10" id="PuY-qX-7H7"/>
+                                                                <constraint firstItem="aru-Hb-mZ1" firstAttribute="firstBaseline" secondItem="xhF-6m-YCA" secondAttribute="firstBaseline" id="dt8-MK-rcK"/>
+                                                                <constraint firstAttribute="trailing" secondItem="aru-Hb-mZ1" secondAttribute="trailing" constant="26" id="Q3r-zg-d85"/>
                                                                 <constraint firstAttribute="trailing" secondItem="DVj-Eq-QBv" secondAttribute="trailing" id="QhD-5H-yqc"/>
                                                                 <constraint firstAttribute="bottom" secondItem="DVj-Eq-QBv" secondAttribute="bottom" id="chm-Rk-jh3"/>
-                                                                <constraint firstItem="xhF-6m-YCA" firstAttribute="leading" secondItem="ZtS-Z9-Cu9" secondAttribute="leading" constant="22" id="fIZ-KU-ehA"/>
+                                                                <constraint firstItem="xhF-6m-YCA" firstAttribute="leading" secondItem="ZtS-Z9-Cu9" secondAttribute="leading" constant="26" id="fIZ-KU-ehA"/>
                                                                 <constraint firstAttribute="bottom" secondItem="xhF-6m-YCA" secondAttribute="bottom" constant="5" id="foH-Nd-kQc"/>
                                                                 <constraint firstItem="DVj-Eq-QBv" firstAttribute="leading" secondItem="ZtS-Z9-Cu9" secondAttribute="leading" id="ltP-EW-8at"/>
                                                                 <constraint firstItem="DVj-Eq-QBv" firstAttribute="top" secondItem="ZtS-Z9-Cu9" secondAttribute="top" id="zDi-if-AoH"/>
                                                             </constraints>
                                                             <connections>
                                                                 <outlet property="backgroundEffectView" destination="DVj-Eq-QBv" id="3Rt-gT-bnS"/>
+                                                                <outlet property="countField" destination="aru-Hb-mZ1" id="F9q-VV-t41"/>
                                                                 <outlet property="titleField" destination="xhF-6m-YCA" id="LiU-5J-UIh"/>
                                                             </connections>
                                                         </tableCellView>
