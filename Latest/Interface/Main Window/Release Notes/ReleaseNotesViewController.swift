@@ -102,6 +102,7 @@ class ReleaseNotesViewController: NSViewController {
     
     @IBOutlet weak var appNameTextField: NSTextField!
     @IBOutlet weak var appDateTextField: NSTextField!
+    @IBOutlet private weak var sourceBadge: SourceBadgeField!
     @IBOutlet weak var appVersionTextField: NSTextField!
     @IBOutlet weak var appIconImageView: NSImageView!
 	
@@ -227,12 +228,12 @@ class ReleaseNotesViewController: NSViewController {
 			self.appIconImageView.image = image
 		}
 		
-		// Date
-		let metadata = [app.source.sourceName, app.latestUpdateDate.map(appDateFormatter.string(from:))]
-			.compactMap { $0 }.joined(separator: "  ·  ")
-		appDateTextField.stringValue = metadata
-		appDateTextField.toolTip = metadata
-		appDateTextField.isHidden = metadata.isEmpty
+		sourceBadge.show(source: app.source)
+		sourceBadge.isHidden = app.source == .none
+		let date = app.latestUpdateDate.map(appDateFormatter.string(from:))
+		appDateTextField.stringValue = date ?? ""
+		appDateTextField.toolTip = date
+		appDateTextField.isHidden = date == nil
 		
 		// Update Action
 		if app.updateAvailable, let name = app.externalUpdaterName {

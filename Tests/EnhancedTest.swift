@@ -360,3 +360,68 @@ extension EnhancedTest {
         XCTAssertTrue(tabs.tabViewItems.last?.viewController is NSHostingController<AutomationSettings>)
     }
 }
+
+extension EnhancedTest {
+    func testSourceBadgesKeepTextContrastInBothAppearances() throws {
+        func luminance(_ color: NSColor) throws -> CGFloat {
+            let rgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
+            func linear(_ c: CGFloat) -> CGFloat {
+                c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent)
+                + 0.0722 * linear(rgb.blueComponent)
+        }
+
+        for dark in [false, true] {
+            XCTAssertNil(App.Source.none.badgeColors(dark: dark))
+            for source in [App.Source.homebrew, .sparkle, .appStore] {
+                let colors = try XCTUnwrap(source.badgeColors(dark: dark))
+                let foreground = try luminance(colors.foreground)
+                let background = try luminance(colors.background)
+                let contrast = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
+                XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(source) dark=\(dark)")
+            }
+        }
+    }
+
+    @MainActor
+    func testSourceBadgeAndActionFitNarrowRowsAcrossReuse() throws {
+        let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let previousWindow = Automation.shared.window
+        let previousDelegate = UpdateCheckCoordinator.shared.progressDelegate
+        defer {
+            Automation.shared.window = previousWindow
+            UpdateCheckCoordinator.shared.progressDelegate = previousDelegate
+        }
+        let window = try XCTUnwrap(storyboard.instantiateInitialController() as? MainWindowController)
+        let list = window.listViewController
+        _ = list.view
+        let cell = try XCTUnwrap(list.tableView.makeView(
+            withIdentifier: NSUserInterfaceItemIdentifier("MLMUpdateCellIdentifier"), owner: list) as? UpdateCell)
+        defer { cell.app = nil }
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            cell.appearance = NSAppearance(named: appearance)
+            for source in [App.Source.appStore, .sparkle, .homebrew, .none] {
+                cell.app = candidate(source: source)
+                cell.setFrameSize(NSSize(width: 280, height: 50))
+                cell.layoutSubtreeIfNeeded()
+                let status = try XCTUnwrap(cell.subviews.compactMap { $0 as? NSStackView }.first {
+                    $0.arrangedSubviews.contains { $0 is UpdateButton }
+                })
+                let group = try XCTUnwrap(status.arrangedSubviews.first as? NSStackView)
+                let badge = try XCTUnwrap(group.arrangedSubviews.compactMap { $0 as? SourceBadgeField }.first)
+                let button = try XCTUnwrap(status.arrangedSubviews.compactMap { $0 as? UpdateButton }.first)
+                XCTAssertFalse(badge.allowsVibrancy)
+                XCTAssertEqual(badge.source, source)
+                XCTAssertEqual(badge.stringValue, source.sourceName ?? badge.toolTip)
+                XCTAssertFalse(button.isHidden)
+                XCTAssertFalse(group.frame.intersects(button.frame))
+                XCTAssertTrue(cell.bounds.contains(status.frame), "\(status.frame)")
+                XCTAssertGreaterThanOrEqual(badge.frame.width, badge.intrinsicContentSize.width - 1)
+                badge.show(source: .none, fallback: "65%")
+                XCTAssertEqual(badge.source, .none)
+                XCTAssertEqual(badge.stringValue, "65%")
+            }
+        }
+    }
+}

@@ -25,8 +25,8 @@ class UpdateCell: NSTableCellView {
 	/// The stack view holding the cells contents.
 	@IBOutlet private weak var contentStackView: NSStackView!
 	
-	/// Label displaying the last modified/update date for the app.
-	@IBOutlet private weak var dateTextField: NSTextField!
+	/// The update source gives way to progress while installing.
+	@IBOutlet private weak var statusField: SourceBadgeField!
 	
 	/// The button handling the update of the app.
 	@IBOutlet private weak var updateButton: UpdateButton!
@@ -57,7 +57,6 @@ class UpdateCell: NSTableCellView {
 		
 			self.updateButton.app = self.app
 			self.updateContents()
-            if let app { display(UpdateQueue.shared.state(for: app.identifier)) }
 		}
 	}
 	
@@ -87,11 +86,13 @@ class UpdateCell: NSTableCellView {
 		
 		self.updateTitle()
 		
+		nameTextField.font = .systemFont(ofSize: 13, weight: .semibold)
+		statusField.toolTip = dateFormatter.string(from: app.updateDate)
+
 		// Update the contents of the cell
 		let version = app.localizedVersionInformation
 		currentVersionTextField.stringValue = version?.compact(includeNew: app.updateAvailable) ?? "—"
 		currentVersionTextField.toolTip = version?.combined(includeNew: app.updateAvailable)
-		self.dateTextField.stringValue = dateFormatter.string(from: app.updateDate)
 		
 		// Support state
 		supportStateImageView.isHidden = !showSupportState
@@ -101,8 +102,7 @@ class UpdateCell: NSTableCellView {
 		}
 	}
 	
-	/// Whether the status indicator for the apps support state should be visible.
-	private func display(_ state: UpdateOperation.ProgressState) {
+    private func display(_ state: UpdateOperation.ProgressState) {
         guard let app else { return }
         let status: String
         switch state {
@@ -115,13 +115,10 @@ class UpdateCell: NSTableCellView {
         case .cancelling: status = enhancedText("Stopping…", "正在停止…")
         case .error: status = enhancedText("Failed", "更新失败")
         case .none:
-            status = app.source.sourceName ?? dateFormatter.string(from: app.updateDate)
+            statusField.show(source: app.source, fallback: dateFormatter.string(from: app.updateDate))
+            return
         }
-        dateTextField.stringValue = status
-        dateTextField.toolTip = dateFormatter.string(from: app.updateDate)
-        dateTextField.textColor = .secondaryLabelColor
-        dateTextField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        nameTextField.font = .systemFont(ofSize: 13, weight: .semibold)
+        statusField.show(source: .none, fallback: status)
     }
 
     private var showSupportState: Bool {
@@ -138,4 +135,71 @@ class UpdateCell: NSTableCellView {
 	private func updateTitle() {
 		self.nameTextField.attributedStringValue = self.app?.highlightedName(for: self.filterQuery) ?? NSAttributedString()
 	}
+}
+
+/// A static text field keeps its localized value available to VoiceOver, even on selected rows.
+final class SourceBadgeField: NSTextField {
+    // The vibrant sidebar otherwise composites both the text and fill as one gray mask.
+    override var allowsVibrancy: Bool { false }
+
+    private(set) var source: App.Source = .none
+
+    func show(source: App.Source, fallback: String = "") {
+        let value = source.sourceName ?? fallback
+        guard self.source != source || stringValue != value else { return }
+        self.source = source
+        font = .systemFont(ofSize: 11, weight: source == .none ? .regular : .medium)
+        textColor = .secondaryLabelColor
+        stringValue = value
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    override var intrinsicContentSize: NSSize {
+        guard source != .none else { return super.intrinsicContentSize }
+        let text = (stringValue as NSString).size(withAttributes: [.font: badgeFont])
+        return NSSize(width: ceil(text.width) + 16, height: ceil(text.height) + 5)
+    }
+
+    private var badgeFont: NSFont { font ?? .systemFont(ofSize: 11, weight: .medium) }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        guard let colors = source.badgeColors(dark: dark) else {
+            super.draw(dirtyRect)
+            return
+        }
+
+        let radius = bounds.height / 2
+        colors.background.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.lineBreakMode = .byTruncatingTail
+        let label = NSAttributedString(string: stringValue, attributes: [
+            .font: badgeFont, .foregroundColor: colors.foreground, .paragraphStyle: style
+        ])
+        label.draw(in: bounds.insetBy(dx: 5, dy: floor((bounds.height - label.size().height) / 2)))
+    }
+}
+
+extension App.Source {
+    /// Opaque fills preserve contrast over both the translucent sidebar and selection highlight.
+    func badgeColors(dark: Bool) -> (foreground: NSColor, background: NSColor)? {
+        func rgb(_ hex: Int) -> NSColor {
+            NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat((hex >> 8) & 255) / 255,
+                    blue: CGFloat(hex & 255) / 255, alpha: 1)
+        }
+        switch self {
+        case .homebrew: return dark ? (rgb(0xFFD699), rgb(0x50391F)) : (rgb(0x78440B), rgb(0xFFECCF))
+        case .sparkle:  return dark ? (rgb(0xCDD6FF), rgb(0x333B61)) : (rgb(0x364889), rgb(0xE1E7FF))
+        case .appStore: return dark ? (rgb(0xA1E8DF), rgb(0x164843)) : (rgb(0x125F59), rgb(0xD5F3EC))
+        case .none:     return nil
+        }
+    }
 }
