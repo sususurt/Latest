@@ -11,6 +11,14 @@ import UniformTypeIdentifiers
 
 /// Gathers apps at a given URL.
 enum BundleCollector {
+    private static let counts = NSCache<NSURL, NSNumber>()
+    static func recordCount(_ count: Int, for url: URL) { counts.setObject(NSNumber(value: count), forKey: url as NSURL) }
+    static func count(at url: URL) -> Int {
+        if let cached = counts.object(forKey: url as NSURL) { return cached.intValue }
+        let count = collectBundles(at: url).count
+        recordCount(count, for: url)
+        return count
+    }
 	
 	/// Excluded subfolders that won't be checked.
 	private static let excludedSubfolders = Set(["Setapp"])

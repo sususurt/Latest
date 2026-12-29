@@ -78,14 +78,7 @@ extension App {
 				
 		/// Updates the app.
 		final func perform(isBulkUpdate: Bool) {
-			guard !self.isUpdating else {
-				fatalError("Attempt to perform update on app that is already updating.")
-			}
-			
-			guard self.updateAvailable else {
-				fatalError("Attempt to perform update on app that is already up to date.")
-			}
-			
+			guard !isUpdating, updateAvailable else { return }
 			self.updateAction.perform(with: self.app, isBulkUpdate: isBulkUpdate)
 		}
 		
@@ -100,10 +93,10 @@ extension App {
 		/// Returns a sanitized update for the given app bundle.
 		func sanitized(for bundle: App.Bundle) -> Update {
 			let version = remoteVersion.sanitize(with: bundle.version)
-			guard version != remoteVersion else { return self }
+			guard app !== bundle || version != remoteVersion else { return self }
 			
 			// Modify just the remote version
-			return Update(app: app, remoteVersion: version, minimumOSVersion: minimumOSVersion, source: source, date: date, releaseNotes: releaseNotes, updateAction: updateAction)
+			return Update(app: bundle, remoteVersion: version, minimumOSVersion: minimumOSVersion, source: source, date: date, releaseNotes: releaseNotes, updateAction: updateAction)
 		}
 		
 		

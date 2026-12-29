@@ -1,99 +1,78 @@
-//
-//  AppLibrary.swift
-//  Latest
-//
-//  Created by Max Langer on 08.01.22.
-//  Copyright © 2022 Max Langer. All rights reserved.
-//
-
 import Foundation
 
-/// Observes the local collection of apps and notifies its owner of changes.
-class AppLibrary {
-	
-	/// The handler to be called when apps change locally.
-	typealias UpdateHandler = ([App.Bundle]) -> Void
-	let updateHandler: UpdateHandler
-	
-	/// A list of all application bundles that are available locally.
-	var bundles: [App.Bundle] {
-		directories.flatMap { $0.value.bundles}
-	}
-		
-	private var directories = [URL: AppDirectory]()
-	
-	/// Initializes the library with the given handler for updates.
-	init(handler: @escaping UpdateHandler) {
-		self.updateHandler = handler
-	}
-	
-	private lazy var updateScheduler: DispatchSourceUserDataAdd = {
-		let scheduler = DispatchSource.makeUserDataAddSource(queue: .global())
-		
-		scheduler.setEventHandler() { [weak self] in
-			guard let self else { return }
-			
-			// Multiple content changes can, coalesc futher updates
-			Thread.sleep(forTimeInterval: 10)
-			
-			self.performUpdate()
-		}
-		
-		scheduler.activate()
-		return scheduler
-	}()
+final class AppLibrary {
+    private let queue = DispatchQueue(label: "Latest.directory", qos: .utility)
+    private var directories: [AppDirectory] = []
+    private let onChange: () -> Void
+    private var pending: DispatchWorkItem?
+    private lazy var store = AppDirectoryStore { [weak self] in
+        self?.queue.async { [weak self] in self?.invalidate() }
+    }
 
-	
-	// MARK: - Actions
-	
-	/// Starts the update checking process
-	func startQuery() {
-		DispatchQueue.global().async {
-			self.setupDirectoryObservers()
-		}
-	}
-		
-	private func setupDirectoryObservers() {
-		// Use a dispatch group for the initial setup to get contents for all directories before gathering apps
-		var dispatchGroup: DispatchGroup? = self.directories.isEmpty ? DispatchGroup() : nil
-		
-		// Setup directories
-		directories = Dictionary(uniqueKeysWithValues: directoryStore.URLs.compactMap { url in
-			// Skip unreachable directories
-			guard directoryStore.isReachable(url) else { return nil }
-			
-			dispatchGroup?.enter()
-			
-			// Reuse existing directory observations if possible
-			return (url, directories[url] ?? AppDirectory(url: url) {
-				if let dispatchGroup {
-					// Initial mode, notify dispatch group
-					dispatchGroup.leave()
-				} else {
-					// Schedule update
-					self.updateScheduler.add(data: 1)
-				}
-			})
-		})
-		
-		dispatchGroup?.notify(queue: .global()) {
-			// Call update immediately. Using the scheduler delays the update.
-			self.performUpdate()
-			dispatchGroup = nil
-		}
-	}
-	
-	private func performUpdate() {
-		updateHandler(bundles)
-	}
+    init(onChange: @escaping () -> Void) { self.onChange = onChange }
 
-	
-	
-	// MARK: - Directory Handling
-	
-	/// The store handling application directories.
-	private lazy var directoryStore = {
-		AppDirectoryStore(updateHandler: self.startQuery)
-	}()
-	
+    private func invalidate() {
+        pending?.cancel()
+        let item = DispatchWorkItem(block: onChange)
+        pending = item
+        queue.asyncAfter(deadline: .now() + 0.75, execute: item)
+    }
+
+    // Each explicit refresh also finds changes in nested directories.
+    func scan(_ completion: @escaping (Set<App.Bundle>) -> Void) {
+        queue.async { [self] in
+            let roots = Set(self.store.URLs.filter(self.store.isReachable))
+            let watchQueue = self.queue
+            let changed = { [weak self] in self?.invalidate() }
+            self.directories = roots.compactMap { url in
+                AppDirectory(url: url, queue: watchQueue) { changed() }
+            }
+            var bundles = Set<App.Bundle>()
+            for root in roots {
+                let found = BundleCollector.collectBundles(at: root)
+                BundleCollector.recordCount(found.count, for: root)
+                bundles.formUnion(found)
+            }
+            completion(bundles)
+        }
+    }
+}
+
+// Store metadata only. Never persist executable actions, remote HTML or URLs
+// from update feeds. A cache hit cannot be used to initiate an update.
+struct LaunchCache {
+    private struct Row: Codable {
+        let url: URL
+        let id: String
+        let name: String
+        let source: String
+        let version: String?
+        let build: String?
+    }
+
+    let url: URL
+    static let shared = LaunchCache(url: URL.cachesDirectory
+        .appending(path: "com.max-langer.Latest/installed-v1.json"))
+
+    func save(_ apps: [App]) {
+        let rows = apps.map { app in
+            Row(url: app.fileURL, id: app.bundleIdentifier, name: app.name,
+                source: app.source.rawValue, version: app.version.versionNumber, build: app.version.buildNumber)
+        }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(rows).write(to: url, options: .atomic)
+        } catch { NSLog("Latest could not save its launch cache") }
+    }
+
+    func read() -> [App.Bundle] {
+        guard let data = try? Data(contentsOf: url),
+              let rows = try? JSONDecoder().decode([Row].self, from: data) else { return [] }
+        return rows.compactMap { row in
+            guard row.url.isFileURL, row.url.pathExtension == "app",
+                  let source = App.Source(rawValue: row.source) else { return nil }
+            return App.Bundle(version: Version(versionNumber: row.version, buildNumber: row.build),
+                name: row.name, bundleIdentifier: row.id, fileURL: row.url, source: source)
+        }
+    }
 }

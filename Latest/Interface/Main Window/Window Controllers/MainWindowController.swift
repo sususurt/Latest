@@ -68,7 +68,9 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
         self.window?.makeFirstResponder(self.listViewController)
         self.window?.delegate = self
         
-        self.listViewController.checkForUpdates()
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            self.listViewController.checkForUpdates()
+        }
         self.listViewController.releaseNotesViewController = self.releaseNotesViewController
 
         if let splitViewController = self.contentViewController as? NSSplitViewController {
@@ -201,7 +203,7 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 		// Setup progress indicator
 		self.progressIndicator.isIndeterminate = false
         self.progressIndicator.doubleValue = 0
-        self.progressIndicator.maxValue = Double(numberOfApps - 1)
+        self.progressIndicator.maxValue = Double(max(1, numberOfApps))
 	}
     
     /// Update the progress indicator

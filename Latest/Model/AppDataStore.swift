@@ -34,53 +34,31 @@ protocol AppProviding {
 /// The collection handling app bundles alongside there update representations.
 class AppDataStore: AppProviding {
 	
-	/// The queue on which updates to the collection are being performed.
-	private var updateQueue = DispatchQueue(label: "DataStoreQueue")
-	
-	
-	init() {
-		self.updateScheduler = DispatchSource.makeUserDataAddSource(queue: .global())
-		self.setupScheduler()
-	}
+    private let updateQueue = DispatchQueue(label: "Latest.data")
+    private var notificationPending = false
+    private var apps = Set<App>() {
+        didSet {
+            guard !notificationPending else { return }
+            notificationPending = true
+            updateQueue.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                guard let self else { return }
+                self.notificationPending = false
+                self.notifyObservers(Array(self.apps))
+            }
+        }
+    }
 
-	
-	// MARK: - Delegate Scheduling
+    func snapshot() -> [App] { updateQueue.sync { Array(apps) } }
 
-	/// Schedules an update notification.
-	private let updateScheduler: DispatchSourceUserDataAdd
-	
-	/// Sets up the scheduler.
-	private func setupScheduler() {
-		// Delay notifying observers to only let that notification occur in a certain interval
-		updateScheduler.setEventHandler() { [unowned self] in
-			updateQueue.sync {
-				let apps = Array(self.apps)
-				self.notifyObservers(apps)
-			}
-		
-			// Delay the next call for 0.6 seconds
-			Thread.sleep(forTimeInterval: 0.6)
-		}
-		
-		updateScheduler.activate()
-	}
-	
-	/// Schedules an filter update and notifies observers of the updated app list
-	private func scheduleFilterUpdate() {
-		self.updateScheduler.add(data: 1)
-	}
-	
-	
-	// MARK: - App Providing
-	
-	/// The collection holding all apps that have been found.
-	private(set) var apps = Set<App>() {
-		didSet {
-			// Schedule an update for observers
-			self.scheduleFilterUpdate()
-		}
-	}
-	
+    func restoreIfEmpty(_ cached: [App.Bundle]) {
+        updateQueue.sync {
+            guard apps.isEmpty, !cached.isEmpty else { return }
+            let ignored = ignoredAppIdentifiers
+            apps = Set(cached.map { App(bundle: $0, update: nil, isIgnored: ignored.contains($0.bundleIdentifier)) })
+            notifyObservers(Array(apps))
+        }
+    }
+
 	/// A subset of apps that can be updated. Ignored apps are not part of this list.
 	var updatableApps: [App] {
 		updateQueue.sync {
@@ -100,24 +78,28 @@ class AppDataStore: AppProviding {
 	/// It returns a set with matching app objects, containing the given bundles with their associated updates.
 	func set(appBundles: Set<App.Bundle>) -> Set<App> {
 		self.updateQueue.sync {
-			let oldApps = self.apps
-			self.apps = Set(appBundles.map({ bundle in
-				if let app = oldApps.first(where: { $0.identifier == bundle.identifier }) {
-					return app.with(bundle: bundle)
-				}
-				
-				return App(bundle: bundle, update: nil, isIgnored: self.isIdentifierIgnored(bundle.bundleIdentifier))
-			}))
-			
-			return self.apps.subtracting(oldApps)
+            let previous = Dictionary(uniqueKeysWithValues: apps.map { ($0.identifier, $0) })
+            let ignored = ignoredAppIdentifiers
+            var changed = Set<App>()
+            apps = Set(appBundles.map { bundle in
+                if let app = previous[bundle.identifier], app.bundleIdentifier == bundle.bundleIdentifier,
+                   app.bundle.source == bundle.source, app.version.versionNumber == bundle.version.versionNumber,
+                   app.version.buildNumber == bundle.version.buildNumber, app.bundle.modificationDate == bundle.modificationDate {
+                    return app.with(bundle: bundle)
+                }
+                let app = App(bundle: bundle, update: nil, isIgnored: ignored.contains(bundle.bundleIdentifier))
+                changed.insert(app)
+                return app
+            })
+            return changed
 		}
 	}
 	
 	/// Sets the given update for the given bundle and returns the combined object.
-	func set(_ update: Result<App.Update, Error>?, for bundle: App.Bundle) -> App {
+	func set(_ update: Result<App.Update, Error>?, for bundle: App.Bundle) -> App? {
 		self.updateQueue.sync {
-			guard let oldApp = self.apps.first(where: { $0.bundle == bundle }) else {
-				fatalError("App not in data store")
+			guard let oldApp = self.apps.first(where: { $0.bundle === bundle }) else {
+				return nil
 			}
 			
 			let app = App(bundle: bundle, update: update, isIgnored: oldApp.isIgnored)
@@ -160,7 +142,8 @@ class AppDataStore: AppProviding {
 		UserDefaults.standard.set(Array(ignoredApps), forKey: Self.IgnoredAppsKey)
 		
 		updateQueue.sync {
-			self.update(app.with(ignoredState: ignored))
+			guard let current = apps.first(where: { $0.identifier == app.identifier }) else { return }
+			self.update(current.with(ignoredState: ignored))
 		}
 	}
 	

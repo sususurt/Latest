@@ -67,7 +67,7 @@ struct Version : Comparable {
 		}
 		
 		// Metadata following + is not part of SemVer precedence.
-		if lhs.isEmpty && rhs.isEmpty { return .equal }
+		if v1 == nil && v2 == nil && lhs.isEmpty && rhs.isEmpty { return .equal }
 		guard let c1 = v1?.prefix(while: { $0 != "+" }).description.components(),
 			  let c2 = v2?.prefix(while: { $0 != "+" }).description.components() else {
 			return .undefined

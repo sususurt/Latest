@@ -54,8 +54,9 @@ class AppDirectoryCellView: NSTableCellView {
 		activityIndicator.startAnimation(nil)
 		appCountLabel.isHidden = true
 		DispatchQueue.global().async {
-			let count = BundleCollector.collectBundles(at: url).count
+			let count = BundleCollector.count(at: url)
 			DispatchQueue.main.async {
+				guard self.url == url else { return }
 				self.appCountLabel.isHidden = false
 				self.activityIndicator.stopAnimation(nil)
 				self.appCountLabel.stringValue = NumberFormatter.localizedString(from: NSNumber(value: count), number: .none)

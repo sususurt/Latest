@@ -52,88 +52,78 @@ class UpdateCheckCoordinator {
 	
 	// MARK: - Update Checking
 	
-	/// Whether the checker is currently waiting for the initial update check.
-	private var waitForInitialCheck = true
+    enum Trigger { case launch, manual, scheduled, directory }
+    private(set) var isChecking = false
+    private var needsRescan = false
+    private var initial = true
+    weak var progressDelegate: UpdateCheckProgressReporting?
+    var onCompletion: ((Trigger, [App]) -> Void)?
+    var currentApps: [App] { dataStore.snapshot() }
 
-	/// The delegate for the progress of the entire update checking progress
-    weak var progressDelegate : UpdateCheckProgressReporting?
-	
-	/// The library containing all bundles loaded from disk.
-	private lazy var library: AppLibrary = {
-		return AppLibrary { bundles in
-			// Set new bundles and check for updates
-			let newApps = self.dataStore.set(appBundles: Set(bundles))
-			self.runUpdateCheck(on: newApps.map({ $0.bundle }))
-		}
-	}()
-	
-	/// The data store updated apps should be passed to
-	private let dataStore = AppDataStore()
-	
-	/// The queue to run update checks on.
-	private let updateOperationQueue: OperationQueue = {
-		let operationQueue = OperationQueue()
-		
-		// Allow 10 simultaneous updates
-		operationQueue.maxConcurrentOperationCount = 10
-		
-		return operationQueue
-	}()
-	
-	/// Initiate the update check, if not already running.
-	func run() {
-		self.progressDelegate?.updateCheckerDidStartScanningForApps(self)
-
-		if self.waitForInitialCheck {
-			self.waitForInitialCheck = false
-			self.library.startQuery()
-			return
-		}
-
-		self.runUpdateCheck(on: self.library.bundles)
-	}
-	
-	/// Performs the update check on the given bundles.
-	private func runUpdateCheck(on bundles: [App.Bundle]) {
-		let repository = UpdateRepository.newRepository()
-		let operations = bundles.compactMap { bundle in
-			return Self.operation(forChecking: bundle, repository: repository) { result in
-				self.didCheck(bundle, result)
-			}
-		}
-		
-		DispatchQueue.global().async {
-			self.performUpdateCheck(with: operations)
-		}
-	}
-	
-	/// Performs update checks for the given check operations.
-	private func performUpdateCheck(with operations: [UpdateCheckerOperation]) {
-		assert(!Thread.current.isMainThread, "Must not be called on main thread.")
-		
-		// Inform delegate of update check
-		DispatchQueue.main.async {
-			self.progressDelegate?.updateChecker(self, didStartCheckingApps: operations.count)
-		}
-		
-		// Start update check
-		self.updateOperationQueue.addOperations(operations, waitUntilFinished: true)
-			
-		DispatchQueue.main.async {
-			// Update Checks finished
-			self.progressDelegate?.updateCheckerDidFinishCheckingForUpdates(self)
-		}
-	}
-    
-	/// Callback to notify that an app has been updated.
-	private func didCheck(_ bundle: App.Bundle, _ update: Result<App.Update, Error>?) {
-		let app = self.dataStore.set(update, for: bundle)
-		
-		DispatchQueue.main.async {
-			self.progressDelegate?.updateChecker(self, didCheckApp: app)
-		}
+    private lazy var library = AppLibrary { [weak self] in
+        DispatchQueue.main.async { self?.run(.directory) }
     }
-	
+    private let dataStore = AppDataStore()
+    private let updateOperationQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 10
+        return queue
+    }()
+
+    func run(_ trigger: Trigger = .manual) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard !isChecking else {
+            if trigger == .directory { needsRescan = true }
+            return
+        }
+        isChecking = true
+        progressDelegate?.updateCheckerDidStartScanningForApps(self)
+        if initial {
+            initial = false
+            DispatchQueue.global(qos: .userInitiated).async {
+                self.dataStore.restoreIfEmpty(LaunchCache.shared.read())
+                DispatchQueue.main.async { self.startScan(.launch) }
+            }
+        } else {
+            startScan(trigger)
+        }
+    }
+
+    private func startScan(_ trigger: Trigger) {
+        library.scan { bundles in
+            let changed = self.dataStore.set(appBundles: bundles)
+            let targets = trigger == .directory ? changed.map(\.bundle) : Array(bundles)
+            let repository = targets.isEmpty ? nil : UpdateRepository.newRepository()
+            let results = DispatchGroup()
+            let operations = targets.compactMap { bundle -> UpdateCheckerOperation? in
+                results.enter()
+                let operation = Self.operation(forChecking: bundle, repository: repository) { result in
+                    if let app = self.dataStore.set(result, for: bundle) {
+                        DispatchQueue.main.async { self.progressDelegate?.updateChecker(self, didCheckApp: app) }
+                    }
+                    results.leave()
+                }
+                if operation == nil { results.leave() }
+                return operation
+            }
+            DispatchQueue.main.async {
+                self.progressDelegate?.updateChecker(self, didStartCheckingApps: operations.count)
+            }
+            self.updateOperationQueue.addOperations(operations, waitUntilFinished: false)
+            // OperationQueue can finish before its completion blocks run.
+            results.notify(queue: .main) {
+                let apps = self.currentApps
+                DispatchQueue.global(qos: .utility).async { LaunchCache.shared.save(apps) }
+                self.isChecking = false
+                self.progressDelegate?.updateCheckerDidFinishCheckingForUpdates(self)
+                self.onCompletion?(trigger, apps)
+                if self.needsRescan {
+                    self.needsRescan = false
+                    self.run(.directory)
+                }
+            }
+        }
+    }
 }
 
 // MARK: - Update Checking Operations

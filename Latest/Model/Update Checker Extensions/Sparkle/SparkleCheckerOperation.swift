@@ -62,7 +62,7 @@ class SparkleUpdateCheckerOperation: StatefulOperation, UpdateCheckerOperation, 
 	
 	override func execute() {
 		// Gather app and app bundle
-		guard let bundle = Bundle(identifier: self.app.bundleIdentifier) else {
+		guard let bundle = Bundle(url: self.app.fileURL), bundle.bundleIdentifier == self.app.bundleIdentifier else {
 			self.finish(with: LatestError.updateInfoUnavailable)
 			return
 		}
@@ -75,6 +75,7 @@ class SparkleUpdateCheckerOperation: StatefulOperation, UpdateCheckerOperation, 
 				try updater.start()
 			} catch let error {
 				self.finish(with: error)
+				return
 			}
 			
 			updater.checkForUpdates()
