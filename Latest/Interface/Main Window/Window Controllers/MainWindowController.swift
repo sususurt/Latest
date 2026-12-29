@@ -57,7 +57,8 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
         super.windowDidLoad()
     
 		self.window?.titlebarAppearsTransparent = true
-		self.window?.title = Bundle.main.localizedInfoDictionary?[kCFBundleNameKey as String] as! String
+		self.window?.title = enhancedText("Latest Enhanced", "Latest 增强版")
+		Automation.shared.window = window
 		self.window?.toolbarStyle = .unified
 		
 		// Set ourselves as the view menu delegate
@@ -272,6 +273,11 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 }
 
 extension MainWindowController: NSWindowDelegate {
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard Automation.shared.keepRunning else { return true }
+        sender.orderOut(nil)
+        return false
+    }
 	
 	@available(macOS, deprecated: 11.0)
 	func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {

@@ -65,7 +65,7 @@ extension App {
 		
 		/// Whether the update is performed using a built in updater.
 		var usesBuiltInUpdater: Bool {
-			externalUpdaterName == nil || source == .appStore
+			externalUpdaterName == nil
 		}
 		
 		/// The name of the external updater used to update this app.

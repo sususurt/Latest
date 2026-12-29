@@ -96,9 +96,17 @@ class AppStoreUpdateCheckerOperation: StatefulOperation, UpdateCheckerOperation,
 extension AppStoreUpdateCheckerOperation {
 	
 	/// Returns a proper update object from the given app store entry.
-	private func update(from entry: AppStoreEntry) -> App.Update {
+	private static var needsOfficialHelper: Bool {
+        // The upstream privileged helper requires the original developer's Team ID.
+        if #available(macOS 26.1, *) { return true }
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        return (os.majorVersion == 15 && (os.minorVersion, os.patchVersion) >= (7, 2)) ||
+               (os.majorVersion == 14 && (os.minorVersion, os.patchVersion) >= (8, 2))
+    }
+
+    private func update(from entry: AppStoreEntry) -> App.Update {
 		let version = Version(versionNumber: entry.versionNumber, buildNumber: nil)
-		let action: App.Update.Action = if Self.isIOSAppBundle(at: app.fileURL) || AppStoreUpdateSettings.alwaysPerformManualUpdates.active {
+		let action: App.Update.Action = if Self.isIOSAppBundle(at: app.fileURL) || AppStoreUpdateSettings.alwaysPerformManualUpdates.active || Self.needsOfficialHelper {
 			// iOS Apps: Open App Store page where the user can update manually. The update operation does not work for them.
 			.external(label: NSLocalizedString("AppStoreSource", comment: "The source name of apps loaded from the App Store."), block: { app in
 				Self.openAppStorePage(for: entry)

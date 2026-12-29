@@ -80,3 +80,32 @@ extension EnhancedTest {
         for token in ["", "--help", "../app", "x\n", "a;b", "a b"] { XCTAssertFalse(ManagedCask.valid(token)) }
     }
 }
+
+extension EnhancedTest {
+    func testSchedules() {
+        let now = Date(timeIntervalSince1970: 100)
+        XCTAssertNil(CheckInterval.manual.next(after: now))
+        XCTAssertEqual(CheckInterval.hourly.next(after: now), now.addingTimeInterval(3600))
+        XCTAssertEqual(CheckInterval.daily.next(after: now), now.addingTimeInterval(86400))
+        XCTAssertEqual(CheckInterval.weekly.next(after: now), now.addingTimeInterval(604800))
+    }
+
+    func candidate(source: App.Source = .sparkle, ignored: Bool = false) -> App {
+        let b = bundle()
+        let update = App.Update(app: b, remoteVersion: Version(versionNumber: "2", buildNumber: nil),
+                                minimumOSVersion: nil, source: source, date: nil, releaseNotes: nil,
+                                updateAction: .builtIn { _ in XCTFail("Must not launch an installer") })
+        return App(bundle: b, update: .success(update), isIgnored: ignored)
+    }
+
+    func testInstallationIsOptInAndSkipsRunningAndIgnoredApps() {
+        let app = candidate()
+        let selection: Set<String> = [InstallationPolicy.key(app)]
+        XCTAssertFalse(InstallationPolicy.eligible(app, selected: [], running: []))
+        XCTAssertTrue(InstallationPolicy.eligible(app, selected: selection, running: []))
+        XCTAssertFalse(InstallationPolicy.eligible(app, selected: selection, running: [app.bundleIdentifier]))
+        XCTAssertFalse(InstallationPolicy.eligible(candidate(ignored: true), selected: selection, running: []))
+        XCTAssertFalse(InstallationPolicy.supported(candidate(source: .appStore)))
+        XCTAssertFalse(InstallationPolicy.eligible(candidate(source: .homebrew), selected: selection, running: []))
+    }
+}

@@ -59,6 +59,7 @@ enum BundleCollector {
 		guard let appBundle = Bundle(url: url),
 			  let buildNumber = appBundle.uncachedBundleVersion,
 			  let identifier = appBundle.bundleIdentifier,
+			  identifier != Bundle.main.bundleIdentifier,
 			  let versionNumber = appBundle.versionNumber,
 			  let appName = appBundle.bundleName else {
 			return nil

@@ -1,28 +1,31 @@
-//
-//  AppDelegate.swift
-//  Latest
-//
-//  Created by Max Langer on 15.02.17.
-//  Copyright © 2017 Max Langer. All rights reserved.
-//
-
-import Cocoa
+import AppKit
 
 @NSApplicationMain
 class AppDelegate: NSObject, NSApplicationDelegate {
-
-    func applicationDidFinishLaunching(_ aNotification: Notification) {
-        // Insert code here to initialize your application
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let automation = Automation.shared
+        automation.start()
+        if let menu = NSApp.mainMenu?.items.first?.submenu {
+            menu.items.first(where: { $0.action == #selector(viewUpstream(_:)) })?.title = enhancedText("Upstream Releases…", "上游发行版…")
+            let item = NSMenuItem(title: enhancedText("Automation…", "自动化…"),
+                                  action: #selector(Automation.showSettings), keyEquivalent: ",")
+            item.keyEquivalentModifierMask = [.command, .option]
+            item.target = automation
+            menu.insertItem(item, at: min(3, menu.items.count))
+        }
     }
 
-    func applicationWillTerminate(_ aNotification: Notification) {
-        // Insert code here to tear down your application
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !Automation.shared.keepRunning
     }
-	
-	func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-		// Always terminate the app if the main window is closed
-		return true
-	}
-    
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Automation.shared.reopen()
+        return false
+    }
+
+    @IBAction func viewUpstream(_ sender: Any?) {
+        NSWorkspace.shared.open(URL(string: "https://github.com/mangerlahn/Latest/releases")!)
+    }
 }
-
