@@ -85,6 +85,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
         self.updatesLabel.isHidden = true
 		noUpdatesTitle = placeholderLabel.stringValue
 		placeholderLabel.font = .preferredFont(forTextStyle: .headline)
+		placeholderLabel.textColor = .labelColor
 		
 		if #available(macOS 26, *) {
 			self.topTableConstraint.constant = 0

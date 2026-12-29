@@ -171,6 +171,7 @@ extension EnhancedTest {
         let size = button.fittingSize
         XCTAssertNotNil(button.image)
         XCTAssertGreaterThan(size.width, 16)
+        if #available(macOS 26, *) { XCTAssertGreaterThanOrEqual(size.width, 36) }
         XCTAssertTrue(indicator.isHidden)
         for count in [3, 0, 1] {
             refresh.start()
@@ -185,7 +186,12 @@ extension EnhancedTest {
             if count > 0 {
                 XCTAssertEqual(indicator.doubleValue, 0)
                 XCTAssertEqual(indicator.maxValue, Double(count))
-                for _ in 0..<count { refresh.advance() }
+                for step in 1...count {
+                    refresh.advance()
+                    if count == 3 && step == 1 {
+                        XCTAssertEqual(button.accessibilityValue() as? String, 0.33.formatted(.percent))
+                    }
+                }
                 XCTAssertEqual(indicator.doubleValue, Double(count))
             }
             refresh.stop()
@@ -200,6 +206,12 @@ extension EnhancedTest {
     @MainActor
     func testSearchEmptyStateClearsSelectionPromptAndResets() throws {
         let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let previousWindow = Automation.shared.window
+        let previousDelegate = UpdateCheckCoordinator.shared.progressDelegate
+        defer {
+            Automation.shared.window = previousWindow
+            UpdateCheckCoordinator.shared.progressDelegate = previousDelegate
+        }
         let controller = try XCTUnwrap(storyboard.instantiateInitialController() as? MainWindowController)
         let list = controller.listViewController
         _ = list.view

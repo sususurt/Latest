@@ -51,8 +51,11 @@ final class RefreshToolbarItem: NSToolbarItem {
 		button.imagePosition = .imageOnly
 		button.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
 		button.sizeToFit()
-		// Preserve the idle button width when the spinner replaces the symbol.
-		button.widthAnchor.constraint(equalToConstant: button.frame.width).isActive = true
+		// AppKit measures a custom button outside the toolbar. Reserve a full
+		// regular glass control on macOS 26, and the fitted width on older systems.
+		var width = button.frame.width
+		if #available(macOS 26, *) { width = max(36, width) }
+		button.widthAnchor.constraint(equalToConstant: width).isActive = true
 		view = button
 		action = #selector(MainWindowController.reload(_:))
 		isBordered = true
@@ -87,7 +90,8 @@ final class RefreshToolbarItem: NSToolbarItem {
 
 	func advance() {
 		indicator.increment(by: 1)
-		button.setAccessibilityValue((indicator.doubleValue / indicator.maxValue).formatted(.percent))
+		let fraction = indicator.doubleValue / indicator.maxValue
+		button.setAccessibilityValue(fraction.formatted(.percent.precision(.fractionLength(0))))
 	}
 
 	func stop() {

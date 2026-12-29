@@ -1401,6 +1401,9 @@
                                                         </customSpacing>
                                                     </stackView>
                                                 </subviews>
+                                                <constraints>
+                                                    <constraint firstItem="Pte-WT-r4A" firstAttribute="width" secondItem="C1g-4B-NJR" secondAttribute="width" id="Dva-1b-Q3S"/>
+                                                </constraints>
                                                 <visibilityPriorities>
                                                     <integer value="1000"/>
                                                     <integer value="1000"/>
