@@ -39,9 +39,66 @@ struct OverviewSnapshot {
     }
 }
 
+/// Keep one view tree for the whole refresh. Individual scan results must not
+/// reset the spinner or replay the completion animation.
+final class OverviewPresentation: ObservableObject {
+    @Published private(set) var snapshot: OverviewSnapshot
+    private var justCompleted = false
+
+    enum IconMotion { case still, rotate, drawCheck }
+
+    func iconMotion(reduceMotion: Bool) -> IconMotion {
+        if reduceMotion { return .still }
+        if snapshot.state == .checking { return .rotate }
+        return justCompleted ? .drawCheck : .still
+    }
+
+    init(_ snapshot: OverviewSnapshot) {
+        self.snapshot = snapshot
+    }
+
+    func update(_ next: OverviewSnapshot) {
+        if snapshot.state == .checking && next.state == .checking { return }
+        if snapshot.state != next.state {
+            justCompleted = snapshot.state == .checking && next.state == .current
+        }
+        snapshot = next
+    }
+}
+
 struct UpdateOverview: View {
-    @ObservedObject var automation: Automation
+    @ObservedObject var presentation: OverviewPresentation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let select: (App) -> Void
+
+    // The two headlines sit at different heights. Let the outgoing text clear
+    // before the incoming title and rows become fully visible.
+    private var pageTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 10))
+                .animation(.easeOut(duration: 0.26).delay(0.09)),
+            removal: .opacity.combined(with: .offset(y: -6))
+                .animation(.easeInOut(duration: 0.17))
+        )
+    }
+
+    var body: some View {
+        let state = presentation.snapshot.state
+        ZStack {
+            OverviewPage(snapshot: presentation.snapshot,
+                         motion: presentation.iconMotion(reduceMotion: reduceMotion), select: select)
+                .id(state)
+                .transition(pageTransition)
+        }
+        .animation(.easeInOut(duration: reduceMotion ? 0.15 : 0.35), value: state == .checking)
+    }
+}
+
+private struct OverviewPage: View {
+    @ObservedObject private var automation = Automation.shared
     let snapshot: OverviewSnapshot
+    let motion: OverviewPresentation.IconMotion
     let select: (App) -> Void
 
     private var headline: (symbol: String, color: Color, text: String) {
@@ -72,10 +129,7 @@ struct UpdateOverview: View {
             ScrollView {
                 VStack(spacing: compact ? 15 : 24) {
                     VStack(spacing: compact ? 5 : 8) {
-                        Image(systemName: headline.symbol)
-                            .font(.system(size: compact ? 35 : 48, weight: .medium))
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(headline.color)
+                        statusIcon(size: compact ? 35 : 48)
                             .accessibilityHidden(true)
                         Text(headline.text).font(.title.bold())
                         if snapshot.state == .empty {
@@ -126,8 +180,60 @@ struct UpdateOverview: View {
                 .padding(.horizontal, 28).padding(.vertical, compact ? 12 : 22)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .id(snapshot.state)
         }
+    }
+
+    @ViewBuilder
+    private func statusIcon(size: CGFloat) -> some View {
+        let symbol = Image(systemName: headline.symbol)
+            .font(.system(size: size, weight: .medium))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(headline.color)
+        switch motion {
+        case .rotate: CheckingIcon(symbol: symbol)
+        case .drawCheck: SuccessSeal(size: size)
+        case .still: symbol
+        }
+    }
+}
+
+private struct CheckingIcon<Symbol: View>: View {
+    let symbol: Symbol
+    @State private var rotating = false
+
+    var body: some View {
+        symbol
+            .rotationEffect(.degrees(rotating ? 360 : 0))
+            .onAppear {
+                withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
+                    rotating = true
+                }
+            }
+    }
+}
+
+private struct SuccessSeal: View {
+    let size: CGFloat
+    @State private var revealed = false
+
+    var body: some View {
+        Image(systemName: "seal.fill")
+            .font(.system(size: size, weight: .medium))
+            .foregroundStyle(.green.opacity(0.22))
+            .overlay {
+                Path { path in
+                    path.move(to: CGPoint(x: size * 0.27, y: size * 0.51))
+                    path.addLine(to: CGPoint(x: size * 0.45, y: size * 0.69))
+                    path.addLine(to: CGPoint(x: size * 0.75, y: size * 0.30))
+                }
+                .trim(from: 0, to: revealed ? 1 : 0)
+                .stroke(.green, style: StrokeStyle(lineWidth: size * 0.095, lineCap: .round, lineJoin: .round))
+                .frame(width: size, height: size)
+                .animation(.easeOut(duration: 0.30).delay(0.12), value: revealed)
+            }
+            .scaleEffect(revealed ? 1 : 0.76)
+            .animation(.spring(response: 0.44, dampingFraction: 0.68), value: revealed)
+            .onAppear { revealed = true }
     }
 }
 

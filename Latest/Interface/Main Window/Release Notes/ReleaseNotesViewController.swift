@@ -256,13 +256,13 @@ class ReleaseNotesViewController: NSViewController {
 		removeContent()
 		guard let list else { return }
 		let snapshot = OverviewSnapshot(list: list.snapshot, checking: UpdateCheckCoordinator.shared.isChecking)
-		let page = UpdateOverview(automation: .shared, snapshot: snapshot) { [weak list] app in
+		if let overview {
+			overview.rootView.presentation.update(snapshot)
+			return
+		}
+		let page = UpdateOverview(presentation: OverviewPresentation(snapshot)) { [weak list] app in
 			guard let list, let index = list.snapshot.index(of: app) else { return }
 			list.selectApp(at: index)
-		}
-		if let overview {
-			overview.rootView = page
-			return
 		}
 		let host = NSHostingController(rootView: page)
 		host.sizingOptions = []

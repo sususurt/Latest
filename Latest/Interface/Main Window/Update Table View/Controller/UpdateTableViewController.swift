@@ -442,7 +442,16 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 	func updateCheckStatus() {
 		updatePlaceholderVisibility()
 		updateTitleAndBadge()
-		if selectedApp == nil { releaseNotesViewController?.showOverview() }
+		guard selectedApp == nil else { return }
+		let checker = UpdateCheckCoordinator.shared
+		if checker.isChecking {
+			releaseNotesViewController?.showOverview()
+		} else {
+			// The store coalesces notifications. Transition only after the final results
+			// have passed through the same filter and sort as the sidebar.
+			latestApps = checker.currentApps
+			queueSnapshot()
+		}
 	}
 
 	private func updatePlaceholderVisibility() {

@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 import class SwiftUI.NSHostingController
 @testable import Latest
 
@@ -225,14 +226,16 @@ extension EnhancedTest {
         XCTAssertFalse(list.placeholderLabel.isHidden)
         XCTAssertEqual(list.placeholderLabel.stringValue, enhancedText("No Matching Apps", "没有匹配的应用"))
         let host = try XCTUnwrap(detail.children.first as? NSHostingController<UpdateOverview>)
-        XCTAssertEqual(host.rootView.snapshot.state, .search)
-        XCTAssertTrue(host.rootView.snapshot.items.isEmpty)
+        let presentation = host.rootView.presentation
+        XCTAssertEqual(presentation.snapshot.state, .search)
+        XCTAssertTrue(presentation.snapshot.items.isEmpty)
         list.snapshot = AppListSnapshot(withApps: [candidate()], filterQuery: nil)
         list.selectApp(at: nil)
         XCTAssertTrue(list.placeholderLabel.isHidden)
         XCTAssertFalse(list.tableView.isHidden)
         XCTAssertEqual(detail.children.count, 1)
-        XCTAssertEqual(host.rootView.snapshot.state, .available)
+        XCTAssertTrue(host.rootView.presentation === presentation)
+        XCTAssertEqual(presentation.snapshot.state, .available)
     }
 
     @MainActor
@@ -318,6 +321,47 @@ extension EnhancedTest {
 }
 
 extension EnhancedTest {
+    func testOverviewMotionAcrossRepeatedRefreshesAndPartialResults() {
+        let app = App(bundle: bundle(), update: nil, isIgnored: false)
+        let list = AppListSnapshot(withApps: [app], filterQuery: nil)
+        let current = OverviewSnapshot(list: list, checking: false)
+        let checking = OverviewSnapshot(list: list, checking: true)
+        let presentation = OverviewPresentation(current)
+        XCTAssertEqual(presentation.iconMotion(reduceMotion: false), .still)
+
+        var states: [OverviewSnapshot.State] = []
+        let observation = presentation.$snapshot.sink { states.append($0.state) }
+        defer { observation.cancel() }
+        for _ in 0..<2 {
+            presentation.update(checking)
+            presentation.update(checking)
+            XCTAssertEqual(presentation.iconMotion(reduceMotion: false), .rotate)
+            XCTAssertEqual(presentation.iconMotion(reduceMotion: true), .still)
+            presentation.update(current)
+            XCTAssertEqual(presentation.iconMotion(reduceMotion: false), .drawCheck)
+            XCTAssertEqual(presentation.iconMotion(reduceMotion: true), .still)
+        }
+        XCTAssertEqual(states, [.current, .checking, .current, .checking, .current])
+    }
+
+    func testOverviewSkipsSuccessForOtherResultsAndSearch() {
+        let failed = App(bundle: bundle(), update: .failure(URLError(.timedOut)), isIgnored: false)
+        let app = App(bundle: bundle(), update: nil, isIgnored: false)
+        let list = AppListSnapshot(withApps: [app], filterQuery: nil)
+        let checking = OverviewSnapshot(list: list, checking: true)
+        let presentation = OverviewPresentation(checking)
+        for result in [AppListSnapshot(withApps: [candidate()], filterQuery: nil),
+                       AppListSnapshot(withApps: [failed], filterQuery: nil),
+                       AppListSnapshot(withApps: [], filterQuery: nil),
+                       AppListSnapshot(withApps: [app], filterQuery: "Fixture")] {
+            presentation.update(checking)
+            presentation.update(OverviewSnapshot(list: result, checking: result.filterQuery != nil))
+            XCTAssertEqual(presentation.iconMotion(reduceMotion: false), .still)
+            presentation.update(OverviewSnapshot(list: list, checking: false))
+            XCTAssertEqual(presentation.iconMotion(reduceMotion: false), .still)
+        }
+    }
+
     func testOverviewPrioritizesUpdatesAndRespectsSearch() {
         let update = candidate()
         let list = AppListSnapshot(withApps: [update], filterQuery: nil)
