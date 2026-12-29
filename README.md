@@ -1,4 +1,8 @@
-# Latest
+# Latest Enhanced
+
+**Independent fork.** See [Enhanced features, settings and build instructions](ENHANCED.md). The downloads and Homebrew commands in the upstream README below install the official edition.
+
+## Original project
 
 [![Translation status][image-1]][1]
 
