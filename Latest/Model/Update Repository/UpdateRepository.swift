@@ -45,41 +45,65 @@ class UpdateRepository {
 	
 	// MARK: - Accessors
 	
-	/// Returns update information for the given bundle.
-	func updateInfo(for bundle: App.Bundle, handler: @escaping (_ bundle: App.Bundle, _ version: Version?, _ minimumOSVersion: OperatingSystemVersion?) -> Void) {
-		let checkApp = { [weak self] in
-			guard let self, let entry = self.entry(for: bundle) else {
-				handler(bundle, nil, nil)
-				return
-			}
-			
-			return handler(bundle, entry.version, entry.minimumOSVersion)
-		}
-		
-		/// Entries are still being fetched, add the request to the queue.
-		queue.async { [weak self] in
-			guard let self else { return }
-			
-			if self.pendingRequests != nil {
-				self.pendingRequests?.append(checkApp)
-			} else {
-				checkApp()
-			}
-		}
-	}
-	
-	/// List of entries stored within the repository.
-	private var entries = [Entry]()
-	
-	/// A list of requests being performed while the repository was still fetching data.
-	///
-	/// It also acts as a flag for whether initialization finished. The array is initialized when the repository is created. It will be set to nil once `finalize()` is being called.
-	private var pendingRequests: [() -> Void]? = []
-	
-	/// A set of bundle identifiers for which update checking is currently not supported.
-	private var unsupportedBundleIdentifiers: Set<String>!
-	
-	/// Sets the given entries and performs pending requests.
+	/// Ownership is fixed for the duration of a scan and rechecked before installing.
+    private let managed = ManagedCask.installed()
+
+    func cask(for bundle: App.Bundle) -> ManagedCask? {
+        managed[bundle.fileURL.resolvingSymlinksInPath().path]
+    }
+
+    func updateInfo(for bundle: App.Bundle, handler: @escaping (Entry?, ManagedCask?) -> Void) {
+        queue.async {
+            let check = {
+                let owner = self.cask(for: bundle)
+                let entry = self.unsupportedBundleIdentifiers.contains(bundle.bundleIdentifier)
+                    ? nil : self.index.match(bundle, managed: owner)
+                handler(entry, owner)
+            }
+            if self.pendingRequests != nil { self.pendingRequests?.append(check) }
+            else { check() }
+        }
+    }
+
+    struct Index {
+        private var byID = [String: [Entry]]()
+        private var byName = [String: [Entry]]()
+        private var byToken = [String: Entry]()
+
+        init(_ entries: [Entry]) {
+            for entry in entries where !entry.names.isEmpty {
+                byToken[entry.token] = entry
+                for id in Set(entry.bundleIdentifiers.map { $0.lowercased() }) {
+                    byID[id, default: []].append(entry)
+                }
+                for name in Set(entry.names.map { $0.lowercased() }) {
+                    byName[name, default: []].append(entry)
+                }
+            }
+        }
+
+        func match(_ app: App.Bundle, managed: ManagedCask? = nil) -> Entry? {
+            if let managed { return byToken[managed.token] }
+            let name = app.fileURL.lastPathComponent.lowercased()
+            let matches = byID[app.bundleIdentifier.lowercased()] ?? []
+            if matches.count == 1 { return matches.first }
+            if matches.count > 1 {
+                let exact = matches.filter { $0.names.contains { $0.lowercased() == name } }
+                return exact.count == 1 ? exact.first : nil
+            }
+            guard let candidates = byName[name], candidates.count == 1, let entry = candidates.first else { return nil }
+            // A generic filename cannot override a conflicting publisher's IDs.
+            let vendor = app.bundleIdentifier.lowercased().split(separator: ".").prefix(2)
+            let related = entry.bundleIdentifiers.contains { $0.lowercased().split(separator: ".").prefix(2) == vendor }
+            let tokenMatches = entry.token.lowercased() + ".app" == name
+            return entry.bundleIdentifiers.isEmpty || related || tokenMatches ? entry : nil
+        }
+    }
+
+    private var index = Index([])
+    private var pendingRequests: [() -> Void]? = []
+    private var unsupportedBundleIdentifiers = Set<String>()
+
 	private func finalize() {
 		queue.async { [weak self] in
 			guard let self else { return }
@@ -97,42 +121,7 @@ class UpdateRepository {
 		}
 	}
 	
-	/// Returns a repository entry for the given name, if available.
-	private func entry(for bundle: App.Bundle) -> Entry? {
-		// Don't return an entry for unsupported apps
-		guard !unsupportedBundleIdentifiers.contains(bundle.bundleIdentifier) else { return nil }
-		
-		// Finding the correct entry is not trivial as there is no bundle identifier stored in an entry. We have a list of app names (could be ambiguous) and a list of bundle identifier guesses.
-		// However, both app names and bundle identifiers may occur in more than one entry:
-		// - App Names: Might occur multiple times for similar apps (Telegram.app for Desktop vs. Telegram.app for Mac)
-		// - Bundle Identifiers: Might occur multiple times for apps in bundles (com.microsoft.word in Word.app and Office bundle)
-		//
-		// Strategy: Find all entries that point to the given app name. If only one entry comes up, return that. Otherwise, try to match bundle identifiers to narrow it down.
-		let name = bundle.fileURL.lastPathComponent
-		var possibleEntries = entries.filter { entry in
-			return entry.names.contains { n in
-				return n.caseInsensitiveCompare(name) == .orderedSame
-			}
-		}
-		
-		guard !possibleEntries.isEmpty else { return nil }
-		if possibleEntries.count == 1 {
-			return possibleEntries.first
-		}
-		
-		// Match bundle identifier
-		possibleEntries = possibleEntries.filter { entry in
-			entry.bundleIdentifiers.contains(bundle.bundleIdentifier)
-		}
-		
-		// Only return an entry if we fixed the disambiguation
-		return (possibleEntries.count == 1 ? possibleEntries.first : nil)
-	}
-	
-	
-	// MARK: - Cache Handling
-	
-	/// Loads the repository data.
+	/// Load the catalog and exclusion list before answering requests.
 	private func load() {
 		RemoteURL.allCases.forEach { urlType in
 			self.fetchCompletedGroup.enter()
@@ -181,17 +170,17 @@ class UpdateRepository {
 	/// Parses the given repository data and finishes loading.
 	private func parse(_ repositoryData: Data) {
 		do {
-			let entries = try JSONDecoder().decode([Entry].self, from: repositoryData)
+			let entries = try JSONDecoder().decode([FailableDecodable<Entry>].self, from: repositoryData).compactMap(\.base)
 		
 			// Filter out any entries without application name
-			self.entries = entries.filter { !$0.names.isEmpty }
+			self.index = Index(entries)
 		} catch {
-			self.entries = []
+			self.index = Index([])
 		}
 	}
 	
 	private func loadUnsupportedApps(from data: Data) {
-		let propertyList = try! PropertyListSerialization.propertyList(from: data, format: nil) as! [String]
+		guard let propertyList = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String] else { return }
 		unsupportedBundleIdentifiers = Set(propertyList)
 	}
 

@@ -51,13 +51,19 @@ class HomebrewCheckerOperation: StatefulOperation, UpdateCheckerOperation, @unch
 			return
 		}
 		
-		repository.updateInfo(for: bundle) { bundle, version, minimumOSVersion in
-			defer { self.finish() }
-			guard let version else { return }
-			self.update = App.Update(app: bundle, remoteVersion: version, minimumOSVersion: minimumOSVersion, source: .homebrew, date: nil, releaseNotes: nil, updateAction: .external(label: bundle.name, block: { app in
-				app.open()
-			}))
-		}
-	}
-	
+        repository.updateInfo(for: bundle) { [self] entry, owner in
+            defer { finish() }
+            guard let entry else { return }
+            let action: App.Update.Action
+            if let owner, !entry.containsInstaller, entry.token == owner.token {
+                action = .builtIn { app in
+                    UpdateQueue.shared.addOperation(HomebrewUpdateOperation(app: app, cask: owner))
+                }
+            } else {
+                action = .external(label: bundle.name) { $0.open() }
+            }
+            update = App.Update(app: bundle, remoteVersion: entry.version, minimumOSVersion: entry.minimumOSVersion,
+                                source: .homebrew, date: nil, releaseNotes: nil, updateAction: action)
+        }
+    }
 }

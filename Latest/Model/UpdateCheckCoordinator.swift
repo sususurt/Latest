@@ -146,6 +146,9 @@ extension UpdateCheckCoordinator {
 	
 	/// Returns the update check operation for the given app bundle.
 	static func operation(forChecking bundle: App.Bundle, repository: UpdateRepository?, completion: @escaping UpdateCheckerOperation.UpdateCheckerCompletionBlock) -> UpdateCheckerOperation? {
+		if bundle.source != .appStore, repository?.cask(for: bundle) != nil {
+            return HomebrewCheckerOperation(with: bundle, repository: repository, completionBlock: completion)
+        }
 		return self.availableOperations.first { $0.sourceType == bundle.source }?.init(with: bundle, repository: repository, completionBlock: completion)
 	}
 	

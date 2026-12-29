@@ -45,3 +45,38 @@ extension EnhancedTest {
         XCTAssertTrue(store.snapshot().isEmpty)
     }
 }
+
+extension EnhancedTest {
+    private func entry(token: String = "vendor-fixture", installer: Bool = false) throws -> UpdateRepository.Entry {
+        let json = """
+        {"token":"\(token)","version":"2","depends_on":{"macos":{">=":[""]}},
+         "artifacts":[{"app":["Fixture.app"]},{"uninstall":[{"quit":"test.fixture"}]}\(installer ? ",{\"pkg\":[\"x.pkg\"]}" : "")]}
+        """
+        return try JSONDecoder().decode(UpdateRepository.Entry.self, from: Data(json.utf8))
+    }
+
+    func testCaskMatching() throws {
+        let index = UpdateRepository.Index([try entry()])
+        XCTAssertEqual(index.match(bundle(path: "/Applications/Renamed.app"))?.token, "vendor-fixture")
+        XCTAssertNil(index.match(bundle(id: "org.other.app")))
+        XCTAssertNil(UpdateRepository.Index([try entry(), try entry(token: "beta")]).match(bundle()))
+        XCTAssertTrue(try entry(installer: true).containsInstaller)
+        XCTAssertFalse(try entry().containsInstaller)
+    }
+
+    func testCaskOwnershipRequiresLinkToThisApp() throws {
+        let fm = FileManager.default
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let version = root.appending(path: "Caskroom/example/1")
+        let bin = root.appending(path: "bin")
+        let app = root.appending(path: "Example.app")
+        for dir in [version, bin, app] { try fm.createDirectory(at: dir, withIntermediateDirectories: true) }
+        try fm.createSymbolicLink(at: bin.appending(path: "brew"), withDestinationURL: URL(filePath: "/usr/bin/false"))
+        XCTAssertTrue(ManagedCask.installed(prefixes: [root]).isEmpty)
+        try fm.createSymbolicLink(at: version.appending(path: "Example.app"), withDestinationURL: app)
+        let owner = ManagedCask.installed(prefixes: [root])[app.resolvingSymlinksInPath().path]
+        XCTAssertEqual(owner?.arguments, ["upgrade", "--cask", "--greedy", "example"])
+        for token in ["", "--help", "../app", "x\n", "a;b", "a b"] { XCTAssertFalse(ManagedCask.valid(token)) }
+    }
+}

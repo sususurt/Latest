@@ -53,6 +53,7 @@ extension UpdateRepository {
 		
 		/// The brew identifier for the app.
 		let token: String
+		let containsInstaller: Bool
 		
 		/// The minimum os version required for the update.
 		let minimumOSVersion: OperatingSystemVersion?
@@ -65,7 +66,9 @@ extension UpdateRepository {
 			token = try container.decode(String.self, forKey: .token)
 			
 			// Artifacts: Contains application names and bundle identifiers.
-			let artifacts = try container.decode([FailableDecodable<Artifact>].self, forKey: .artifacts)
+			let rawArtifacts = try container.decode([FailableDecodable<Artifact>].self, forKey: .artifacts)
+            containsInstaller = rawArtifacts.contains { $0.base?.installer != false }
+            let artifacts = rawArtifacts
 				.reduce((names: [String](), identifiers: [String]())) { partialResult, artifactWrapper in
 					guard let artifact = artifactWrapper.base else {
 						return partialResult
@@ -82,7 +85,7 @@ extension UpdateRepository {
 
 			// OS Version
 			if let osVersion = try container.decode(MinimumOS.self, forKey: .minimumOSVersion).macos?.version?.first {
-				minimumOSVersion = try OperatingSystemVersion(string: osVersion)
+				minimumOSVersion = osVersion.isEmpty ? nil : try OperatingSystemVersion(string: osVersion)
 			} else {
 				minimumOSVersion = nil
 			}
@@ -104,6 +107,7 @@ fileprivate extension UpdateRepository.Entry {
 	
 	/// One entry datapoint containing possible application names and bundle identifiers.
 	struct Artifact: Decodable {
+		let installer: Bool
 		
 		/// Possible application names.
 		let names: Set<String>
@@ -113,7 +117,7 @@ fileprivate extension UpdateRepository.Entry {
 		
 		private enum CodingKeys: String, CodingKey {
 			/// Contains application names
-			case app
+			case app, pkg, installer
 			
 			/// Contains paths to files and folders that should be deleted upon deinstallation.
 			///
@@ -130,6 +134,7 @@ fileprivate extension UpdateRepository.Entry {
 			let container = try decoder.container(keyedBy: CodingKeys.self)
 			
 			// App names, if present no identifiers will be parsed.
+			installer = container.contains(.pkg) || container.contains(.installer)
 			if let appNames = try? Self.decodeAppNames(container) {
 				self.names = Set(appNames)
 				self.identifiers = []
