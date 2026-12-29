@@ -109,3 +109,18 @@ extension EnhancedTest {
         XCTAssertFalse(InstallationPolicy.eligible(candidate(source: .homebrew), selected: selection, running: []))
     }
 }
+
+extension EnhancedTest {
+    func testGroupsAndFiltering() {
+        let ready = candidate()
+        let ignored = candidate(ignored: true)
+        XCTAssertEqual(AppListSnapshot.Group(ready), .ready)
+        XCTAssertEqual(AppListSnapshot.Group(ignored), .ignored)
+        let snapshot = AppListSnapshot(withApps: [ready], filterQuery: "fIX")
+        XCTAssertTrue(snapshot.isSectionHeader(at: 0))
+        XCTAssertEqual(snapshot.app(at: 1)?.name, "Fixture")
+        XCTAssertNil(snapshot.app(at: 2))
+        XCTAssertTrue(AppListSnapshot(withApps: [ready], filterQuery: "absent").entries.isEmpty)
+        XCTAssertEqual(AppListSnapshot.Group(App(bundle: bundle(), update: nil, isIgnored: false)), .installed)
+    }
+}

@@ -53,11 +53,13 @@ class UpdateCell: NSTableCellView {
 				UpdateQueue.shared.addObserver(self, to: app.identifier) { [weak self] progress in
 					guard let self = self else { return }
 					self.supportStateImageView.isHidden = !self.showSupportState
+                    self.display(progress)
 				}
 			}
 		
 			self.updateButton.app = self.app
 			self.updateContents()
+            if let app { display(UpdateQueue.shared.state(for: app.identifier)) }
 		}
 	}
 	
@@ -102,7 +104,28 @@ class UpdateCell: NSTableCellView {
 	}
 	
 	/// Whether the status indicator for the apps support state should be visible.
-	private var showSupportState: Bool {
+	private func display(_ state: UpdateOperation.ProgressState) {
+        guard let app else { return }
+        let status: String
+        switch state {
+        case .pending: status = enhancedText("Queued", "排队中")
+        case .initializing: status = enhancedText("Preparing…", "准备中…")
+        case .downloading(let amount, let total):
+            status = total > 0 ? String(format: "%.0f%%", 100 * Double(amount) / Double(total)) : enhancedText("Downloading…", "下载中…")
+        case .extracting: status = enhancedText("Extracting…", "正在解压…")
+        case .installing: status = enhancedText("Installing…", "正在安装…")
+        case .cancelling: status = enhancedText("Stopping…", "正在停止…")
+        case .error: status = enhancedText("Failed", "更新失败")
+        case .none:
+            status = app.source.sourceName ?? dateFormatter.string(from: app.updateDate)
+        }
+        dateTextField.stringValue = status
+        dateTextField.toolTip = dateFormatter.string(from: app.updateDate)
+        dateTextField.textColor = app.updateAvailable ? .controlAccentColor : .secondaryLabelColor
+        nameTextField.font = .systemFont(ofSize: 13, weight: .semibold)
+    }
+
+    private var showSupportState: Bool {
 		guard let app else { return false }
 		
 		let isUpdating = switch UpdateQueue.shared.state(for: app.identifier) {

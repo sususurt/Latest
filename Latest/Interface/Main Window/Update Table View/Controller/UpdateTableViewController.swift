@@ -76,11 +76,13 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		AppListSettings.shared.add(self, handler: self.updateSnapshot)
         
 		UpdateCheckCoordinator.shared.appProvider.addObserver(self) { newValue in
-			self.scheduleTableViewUpdate(with: AppListSnapshot(withApps: newValue, filterQuery: self.snapshot.filterQuery), animated: true)
+			self.latestApps = newValue
+			self.queueSnapshot()
 			self.updateTitleAndBatch()
 		}
 		
-		self.updatesLabel.isHidden = true
+		NotificationCenter.default.addObserver(self, selector: #selector(queueSnapshot), name: .latestQueueChanged, object: nil)
+        self.updatesLabel.isHidden = true
 		
 		if #available(macOS 26, *) {
 			self.topTableConstraint.constant = 0
@@ -111,7 +113,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     @IBOutlet weak var tableView: NSTableView!
     
 	func updateSnapshot() {
-		self.scheduleTableViewUpdate(with: self.snapshot.updated(), animated: true)
+		self.queueSnapshot()
 		self.updateTitleAndBatch()
 	}
 	
@@ -124,13 +126,13 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
         }
 		
 		// Only update image if needed, as this might result in flicker
-		if cell.app != app {
+		cell.app = app
+		if cell.imageView != nil {
 			IconCache.shared.icon(for: app) { (image) in
-				cell.imageView?.image = image
+				if cell.app?.identifier == app.identifier { cell.imageView?.image = image }
 			}
 		}
 
-		cell.app = app
 		cell.filterQuery = self.snapshot.filterQuery
 
         return cell
@@ -235,7 +237,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     }
     
     func tableViewSelectionDidChange(_ notification: Notification) {
-        self.selectApp(at: self.tableView.selectedRow)
+        if !reloading { self.selectApp(at: self.tableView.selectedRow) }
     }
     
     // MARK: Table View Data Source
@@ -248,65 +250,35 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 	// MARK: Update Scheduling
 	
 	/// The next snapshot to be applied to the table view.
-	private var newSnapshot: AppListSnapshot?
-	
-	/// Whether an table view update is already scheduled.
-	private var tableViewUpdateScheduled = false
-	
-	/// Whether a table view update is currently ongoing.
-	private var tableViewUpdateInProgress = false
-	
-	/// Schedules a table view update with the given snapshot.
-	func scheduleTableViewUpdate(with snapshot: AppListSnapshot, animated: Bool) {
-		self.newSnapshot = snapshot
+    private let rendering = DispatchQueue(label: "Latest.list", qos: .userInitiated)
+    private var latestApps = [App]()
+    private var revision = 0
+    private var reloading = false
+    private var pending: DispatchWorkItem?
 
-		if self.tableViewUpdateInProgress {
-			self.tableViewUpdateScheduled = true
-			return
-		}
-				
-		if animated {
-			if self.tableViewUpdateScheduled {
-				return
-			}
+    @objc func queueSnapshot() {
+        revision += 1
+        let request = revision
+        let query = searchField.stringValue
+        let options = AppListSnapshot.Options()
+        let apps = latestApps
+        pending?.cancel()
+        let job = DispatchWorkItem { [weak self] in
+            let result = AppListSnapshot(withApps: apps, filterQuery: query.isEmpty ? nil : query, options: options)
+            DispatchQueue.main.async {
+                guard let self, self.revision == request else { return }
+                self.reloading = true
+                self.snapshot = result
+                self.tableView.reloadData()
+                self.scrubber?.reloadData()
+                self.reloading = false
+                self.ensureSelection()
+            }
+        }
+        pending = job
+        rendering.asyncAfter(deadline: .now() + 0.04, execute: job)
+    }
 
-			self.tableViewUpdateScheduled = true
-			self.perform(#selector(updateTableViewAnimated), with: nil, afterDelay: 0.1)
-			return
-		}
-		
-		self.tableViewUpdateScheduled = false
-		self.newSnapshot = nil
-		self.snapshot = snapshot
-		self.tableView.reloadData()
-		
-		// Update selected app
-		self.ensureSelection()
-	}
-	
-	@objc func updateTableViewAnimated() {
-		guard self.tableViewUpdateScheduled, let snapshot = newSnapshot else {
-			return
-		}
-		self.tableViewUpdateScheduled = false
-		self.tableViewUpdateInProgress = true
-		
-		let oldSnapshot = self.snapshot
-		self.snapshot = snapshot
-		self.newSnapshot = nil
-		self.updateTableView(with: oldSnapshot, with: self.snapshot)
-		
-		// Update selected app
-		self.ensureSelection()
-		
-		self.tableViewUpdateInProgress = false
-		self.updateTableViewAnimated()
-	}
-    
-    
-    // MARK: - Public Methods
-    
-    /// Triggers the update checking mechanism
     func checkForUpdates() {
 		UpdateCheckCoordinator.shared.run()
 		self.view.window?.makeFirstResponder(self)
@@ -319,7 +291,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     func selectApp(at index: Int?) {
         guard let index = index, index >= 0, let app = self.snapshot.app(at: index) else {
 			self.selectedApp = nil
-            self.tableView.deselectAll(nil)
+            if self.tableView.selectedRow >= 0 { self.tableView.deselectAll(nil) }
 			self.scrubber?.animator().selectedIndex = -1
 			
 			// Clear release notes
@@ -330,14 +302,16 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
             return
         }
         
-		if self.selectedApp?.identifier == app.identifier && index == self.tableView.selectedRow {
+		if self.selectedApp === app && index == self.tableView.selectedRow {
 			return
 		}
 		
 		self.scrubber?.animator().scrollItem(at: index, to: .center)
 		self.scrubber?.animator().selectedIndex = index
         
+        reloading = true
         self.tableView.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        reloading = false
         self.tableView.scrollRowToVisible(index)
 			
 		self.selectedApp = app
@@ -495,58 +469,6 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 	}
 	
 	/// Animates changes made to the apps list
-	private func updateTableView(with oldSnapshot: AppListSnapshot, with newSnapshot: AppListSnapshot) {
-		let oldValue = oldSnapshot.entries
-		let newValue = newSnapshot.entries
-		
-		self.tableView.beginUpdates()
-		
-		var state = oldValue
-		var i = 0, j = 0
-		
-		// Iterate both states
-		while i < state.count || j < newValue.count {
-			self.tableView.reloadData(forRowIndexes: IndexSet(integer: i), columnIndexes: IndexSet(integer: 0))
-			
-			// Skip identical items
-			if i < state.count && j < newValue.count && state[i].isSimilar(to: newValue[j]) {
-				i += 1
-				j += 1
-				continue
-			}
-			
-			// Remove deleted elements
-			if i < state.count && !newValue.contains(state[i]) {
-				self.tableView.removeRows(at: IndexSet(integer: i), withAnimation: [.slideUp, .effectFade])
-				state.remove(at: i)
-				continue
-			}
-			
-			// Move existing elements
-			if let index = state.firstIndex(of: newValue[i]) {
-				let newIndex = i - (index < i ? 1 : 0)
-				self.tableView.moveRow(at: index, to: newIndex)
-				
-				state.remove(at: index)
-				state.insert(newValue[j], at: newIndex)
-				
-				i += 1
-				j += 1
-				continue
-			}
-			
-			// insert new elements
-			self.tableView.insertRows(at: IndexSet(integer: i), withAnimation: [.slideDown, .effectFade])
-			state.insert(newValue[j], at: i)
-			
-			i += 1
-			j += 1
-		}
-		
-		self.tableView.endUpdates()
-	}
-	
-	/// Returns an appropriate title for update actions for the given app.
 	private func updateTitle(for app: App) -> String {
 		if let externalUpdater = app.externalUpdaterName {
 			String(format: NSLocalizedString("ExternalUpdateAction", comment: "Action to update a given app outside of Latest. The placeholder is filled with the name of the external updater. (App Store, App Name)"), externalUpdater)

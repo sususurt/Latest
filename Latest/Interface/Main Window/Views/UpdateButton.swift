@@ -123,7 +123,7 @@ class UpdateButton: NSButton {
 	private func updateInterface(with state: UpdateOperation.ProgressState) {
 		switch state {
 		case .none:
-			if let app = self.app, self.showActionButton {
+			if let app = self.app, self.showActionButton || app.updateAvailable {
 				self.updateInterfaceVisibility(with: app.updateAvailable ? .update : .open)
 			} else {
 				self.updateInterfaceVisibility(with: .none)
@@ -141,7 +141,7 @@ class UpdateButton: NSButton {
 			self.updateInterfaceVisibility(with: .progress)
 			
 			// Downloading goes to 75% of the progress
-			self.contentCell.updateProgress = (Double(loadedSize) / Double(totalSize)) * 0.75
+			self.contentCell.updateProgress = (Double(loadedSize) / Double(max(1, totalSize))) * 0.75
 			
 			let byteFormatter = ByteCountFormatter()
 			byteFormatter.countStyle = .file
@@ -187,7 +187,7 @@ class UpdateButton: NSButton {
 		var image: NSImage?
 		switch state {
 		case .update:
-			title = NSLocalizedString("UpdateAction", comment: "Action to update a given app.")
+			title = app?.externalUpdaterName == nil ? NSLocalizedString("UpdateAction", comment: "Action to update a given app.") : enhancedText("Open", "打开")
 		case .open:
 			title = NSLocalizedString("OpenAction", comment: "Action to open a given app.")
 		case .error:
@@ -214,7 +214,7 @@ class UpdateButton: NSButton {
 			self.app?.performUpdate()
 		case .open:
 			self.app?.open()
-		case .progress:
+		case .progress, .indeterminate:
 			self.app?.cancelUpdate()
 		case .error:
 			self.presentErrorModally()

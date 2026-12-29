@@ -8,6 +8,10 @@
 
 import Foundation
 
+extension Notification.Name {
+    static let latestQueueChanged = Notification.Name("Latest.queueChanged")
+}
+
 /// The queue where update operations are scheduled on.
 class UpdateQueue: OperationQueue, @unchecked Sendable {
 	
@@ -52,7 +56,17 @@ class UpdateQueue: OperationQueue, @unchecked Sendable {
 		
 		// Abort if the app is already in the queue
 		if !self.contains(operation.appIdentifier) {
-			super.addOperation(op)
+			let previous = operation.completionBlock
+            operation.completionBlock = { [weak operation] in
+                previous?()
+                let success = operation?.error == nil && operation?.isCancelled == false
+                DispatchQueue.main.async {
+                    NotificationCenter.default.post(name: .latestQueueChanged, object: nil)
+                    if success { UpdateCheckCoordinator.shared.run(.directory) }
+                }
+            }
+            super.addOperation(op)
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .latestQueueChanged, object: nil) }
 			
 			operation.progressHandler = { identifier in
 				self.notifyObservers(for: identifier)

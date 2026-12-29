@@ -21,94 +21,69 @@ struct AppListSnapshot {
 	let apps: [App]
 	
 	/// Initializes the snapshot with the given list of apps and filter query.
-	init(withApps apps: [App], filterQuery: String?) {
-		self.filterQuery = filterQuery
-		self.apps = apps
-		self.entries = Self.generateEntries(from: apps, filterQuery: filterQuery)
-	}
-	
-	/// Returns a new snapshot containing an updated filter query.
-	func updated(with filterQuery: String?) -> AppListSnapshot {
-		return AppListSnapshot(withApps: self.apps, filterQuery: filterQuery)
-	}
-	
-	/// Returns an updated snapshot.
-	func updated() -> AppListSnapshot {
-		return AppListSnapshot(withApps: self.apps, filterQuery: self.filterQuery)
-	}
-	
-	/// The user-facable, sorted and filtered list of apps and sections. Observers of the data store will be notified, when this list changes.
-	let entries: [Entry]
-	
-	/// Sorts and filters all available apps based on the given filter criteria.
-	private static func generateEntries(from apps: [App], filterQuery: String?) -> [Entry] {
-		// Mutable copy
-		var visibleApps = apps
-		
-		visibleApps = visibleApps.filter { app in
-			// Apply filter query
-			if let filterQuery = filterQuery, !app.name.localizedCaseInsensitiveContains(filterQuery) {
-				return false
-			}
+    struct Options {
+        let installed = AppListSettings.shared.showInstalledUpdates
+        let ignored = AppListSettings.shared.showIgnoredUpdates
+        let unsupported = AppListSettings.shared.includeUnsupportedApps
+        let limited = AppListSettings.shared.includeAppsWithLimitedSupport
+        let order = AppListSettings.shared.sortOrder
+    }
 
-			// Filter installed updates
-			if !AppListSettings.shared.showInstalledUpdates && !(app.updateAvailable || app.isIgnored) {
-				return false
-			}
-						
-			// Filter ignored apps
-			if !AppListSettings.shared.showIgnoredUpdates && app.isIgnored {
-				return false
-			}
+    enum Group: CaseIterable {
+        case updating, attention, ready, external, installed, ignored
 
-			// Filter unsupported apps
-			if !AppListSettings.shared.includeUnsupportedApps && !app.supported {
-				return false
-			}
-			
-			// Filter apps not using the builtin updater
-			if !AppListSettings.shared.includeAppsWithLimitedSupport && app.source == .homebrew && app.updateAvailable && !app.usesBuiltInUpdater {
-				return false
-			}
-			
-			return true
-		}
-		
-		// Sort apps based on setting
-		let filteredApps = visibleApps.sorted(by: { (app1, app2) -> Bool in
-			switch AppListSettings.shared.sortOrder {
-			case .updateDate:
-				return app1.updateDate > app2.updateDate
-			case .name:
-				return app1.name.lowercased() < app2.name.lowercased()
-			}
-		})
-		
-		// Build final list. This is a very inefficient solution. Find a better one
-		var availableUpdates = filteredApps.filter({ $0.updateAvailable && !$0.isIgnored }).map({ Entry.app($0) })
-		if !availableUpdates.isEmpty {
-			availableUpdates = [.section(Self.updatableAppsSection(withCount: availableUpdates.count))] + availableUpdates
-		}
-		
-		var installedUpdates = filteredApps.filter({ !$0.updateAvailable && !$0.isIgnored }).map({ Entry.app($0) })
-		if !installedUpdates.isEmpty {
-			installedUpdates = [.section(Self.updatedAppsSection(withCount: installedUpdates.count))] + installedUpdates
-		}
-		
-		var ignoredUpdates = filteredApps.filter({ $0.isIgnored }).map({ Entry.app($0) })
-		if !ignoredUpdates.isEmpty {
-			ignoredUpdates = [.section(Self.ignoredAppsSection(withCount: ignoredUpdates.count))] + ignoredUpdates
-		}
-		
-		return availableUpdates + installedUpdates + ignoredUpdates
-	}
-	
+        init(_ app: App) {
+            if app.isUpdating { self = .updating }
+            else if app.isIgnored { self = .ignored }
+            else if app.error != nil && app.supported { self = .attention }
+            else if app.updateAvailable { self = app.usesBuiltInUpdater ? .ready : .external }
+            else { self = .installed }
+        }
 
-	// MARK: - Accessors
-	
-	/// Returns the app at the given index, if any.
+        var label: String {
+            switch self {
+            case .updating: return enhancedText("Updating", "正在更新")
+            case .attention: return enhancedText("Check failed", "检查失败")
+            case .ready: return enhancedText("Ready to update", "可直接更新")
+            case .external: return enhancedText("Update externally", "前往外部更新")
+            case .installed: return enhancedText("Installed", "已安装")
+            case .ignored: return enhancedText("Ignored", "已忽略")
+            }
+        }
+    }
+
+    let entries: [Entry]
+
+    init(withApps apps: [App], filterQuery: String?, options: Options = Options()) {
+        self.apps = apps
+        self.filterQuery = filterQuery
+        var sections = [Group: [App]]()
+        for app in apps {
+            if let query = filterQuery, !app.name.localizedCaseInsensitiveContains(query) { continue }
+            let group = Group(app)
+            if !options.installed && (group == .installed || group == .attention) { continue }
+            if !options.ignored && group == .ignored { continue }
+            if !options.unsupported && !app.supported { continue }
+            if !options.limited && group == .external && app.source == .homebrew { continue }
+            sections[group, default: []].append(app)
+        }
+        var rows = [Entry]()
+        for group in Group.allCases {
+            guard var members = sections[group] else { continue }
+            members.sort {
+                if options.order == .updateDate && $0.updateDate != $1.updateDate { return $0.updateDate > $1.updateDate }
+                let order = $0.name.localizedStandardCompare($1.name)
+                return order == .orderedSame ? $0.fileURL.path < $1.fileURL.path : order == .orderedAscending
+            }
+            let title = group.label
+            rows.append(.section(Section(title: title, shortTitle: title, numberOfApps: members.count)))
+            rows.append(contentsOf: members.map(Entry.app))
+        }
+        entries = rows
+    }
+
 	func app(at index: Int) -> App? {
-		if case .app(let app) = self.entries[index] {
+		if entries.indices.contains(index), case .app(let app) = self.entries[index] {
 			return app
 		}
 		
@@ -125,7 +100,7 @@ struct AppListSnapshot {
 	
 	/// Returns whether there is a section at the given index
 	func isSectionHeader(at index: Int) -> Bool {
-		if case .section(_) = self.entries[index] {
+		if entries.indices.contains(index), case .section(_) = self.entries[index] {
 			return true
 		}
 		
@@ -135,24 +110,6 @@ struct AppListSnapshot {
 	
 	// MARK: - Section Builder
 	
-	private static func updatableAppsSection(withCount numberOfApps: Int) -> Section {
-		let title = NSLocalizedString("AvailableUpdatesSection", comment: "Table Section Header for available updates")
-		let shortTitle = NSLocalizedString("AvailableSection", comment: "Touch Bar section title for available updates")
-		return Section(title: title, shortTitle: shortTitle, numberOfApps: numberOfApps)
-	}
-	
-	private static func updatedAppsSection(withCount numberOfApps: Int) -> Section {
-		let title = NSLocalizedString("InstalledAppsSection", comment: "Table Section Header for already installed apps")
-		let shortTitle = NSLocalizedString("InstalledSection", comment: "Touch Bar section title for installed apps")
-		return Section(title: title, shortTitle: shortTitle, numberOfApps: numberOfApps)
-	}
-
-	private static func ignoredAppsSection(withCount numberOfApps: Int) -> Section {
-		let title = NSLocalizedString("IgnoredAppsSection", comment: "Table Section Header for ignored apps")
-		let shortTitle = NSLocalizedString("IgnoredSection", comment: "Touch Bar section title for ignored apps")
-		return Section(title: title, shortTitle: shortTitle, numberOfApps: numberOfApps)
-	}
-
 }
 
 extension AppListSnapshot {
