@@ -41,15 +41,8 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
         return secondItem
     }()
     
-    /// The progress indicator showing how many apps have been checked for updates
-	lazy var progressIndicator: NSProgressIndicator = {
-		let progressIndicator = NSProgressIndicator()
-		progressIndicator.controlSize = .small
-		progressIndicator.style = .spinning
-		
-		return progressIndicator
-	}()
-    
+	let checkProgress = UpdateCheckProgressItem()
+
     /// The button that triggers an reload/recheck for updates
     @IBOutlet weak var reloadTouchBarButton: NSButton!
     
@@ -190,34 +183,23 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
     // MARK: - Update Checker Progress Delegate
 	
 	func updateCheckerDidStartScanningForApps(_ updateChecker: UpdateCheckCoordinator) {
-		self.isRunningUpdateCheck = true
-		
-		// Setup indeterminate progress indicator
-		self.progressIndicator.isIndeterminate = true
-		self.progressIndicator.startAnimation(updateChecker)
+		checkProgress.start()
+		isRunningUpdateCheck = true
+	}
 
-		self.window?.toolbar?.validateVisibleItems()
-	}
-    
-    /// This implementation activates the progress indicator, sets its max value and disables the reload button
 	func updateChecker(_ updateChecker: UpdateCheckCoordinator, didStartCheckingApps numberOfApps: Int) {
-		// Setup progress indicator
-		self.progressIndicator.isIndeterminate = false
-        self.progressIndicator.doubleValue = 0
-        self.progressIndicator.maxValue = Double(max(1, numberOfApps))
+		checkProgress.setAppCount(numberOfApps)
 	}
-    
-    /// Update the progress indicator
+
 	func updateChecker(_ updateChecker: UpdateCheckCoordinator, didCheckApp: App) {
-		self.progressIndicator.increment(by: 1)
-    }
-	
-	func updateCheckerDidFinishCheckingForUpdates(_ updateChecker: UpdateCheckCoordinator) {
-		self.isRunningUpdateCheck = false
-		self.window?.toolbar?.validateVisibleItems()
+		checkProgress.advance()
 	}
-    
-	
+
+	func updateCheckerDidFinishCheckingForUpdates(_ updateChecker: UpdateCheckCoordinator) {
+		checkProgress.stop()
+		isRunningUpdateCheck = false
+	}
+
 	// MARK: - Actions
 	
 	@IBAction func changeSortOrder(_ sender: NSMenuItem?) {
@@ -244,7 +226,7 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 	private var isRunningUpdateCheck: Bool = false {
 		didSet {
 			self.reloadTouchBarButton.isEnabled = !isRunningUpdateCheck
-			self.progressIndicator.isHidden = !isRunningUpdateCheck
+			window?.toolbar?.validateVisibleItems()
 		}
 	}
 

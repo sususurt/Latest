@@ -152,3 +152,43 @@ extension EnhancedTest {
         XCTAssertNil(AppDirectory(url: root, queue: .main, onChange: { XCTFail("Unexpected event") }))
     }
 }
+
+extension EnhancedTest {
+    @MainActor
+    func testToolbarSeparatesStatusFromActionsAcrossRepeatedChecks() throws {
+        let controller = MainWindowController(window: nil)
+        let toolbar = NSToolbar(identifier: "EnhancedTest")
+        let items = controller.toolbarDefaultItemIdentifiers(toolbar).compactMap {
+            controller.toolbar(toolbar, itemForItemIdentifier: $0, willBeInsertedIntoToolbar: true)
+        }
+        XCTAssertEqual(items.count, 3)
+        let status = try XCTUnwrap(items.first as? UpdateCheckProgressItem)
+        let indicator = try XCTUnwrap(status.view as? NSProgressIndicator)
+        XCTAssertFalse(status.isBordered)
+        XCTAssertNil(status.action)
+        XCTAssertFalse(status.label.isEmpty)
+        XCTAssertEqual(items.compactMap(\.action), [
+            #selector(MainWindowController.reload(_:)), #selector(MainWindowController.updateAll(_:))
+        ])
+
+        func hidden() -> Bool {
+            if #available(macOS 15.0, *) { return status.isHidden }
+            return indicator.isHidden
+        }
+
+        XCTAssertTrue(hidden())
+        for count in [3, 0, 1] {
+            status.start()
+            XCTAssertFalse(hidden())
+            XCTAssertTrue(indicator.isIndeterminate)
+            status.setAppCount(count)
+            XCTAssertFalse(indicator.isIndeterminate)
+            XCTAssertEqual(indicator.doubleValue, 0)
+            XCTAssertEqual(indicator.maxValue, Double(max(1, count)))
+            for _ in 0..<count { status.advance() }
+            XCTAssertEqual(indicator.doubleValue, Double(count))
+            status.stop()
+            XCTAssertTrue(hidden())
+        }
+    }
+}
