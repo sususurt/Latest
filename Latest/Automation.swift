@@ -32,7 +32,6 @@ final class Automation: NSObject, ObservableObject, NSMenuDelegate {
     private let checker = UpdateCheckCoordinator.shared
     private var timer: Timer?
     private var item: NSStatusItem?
-    private var settings: NSWindowController?
     weak var window: NSWindow?
     @Published var interval = CheckInterval(rawValue: UserDefaults.standard.integer(forKey: "Enhanced.interval")) ?? .manual {
         didSet { defaults.set(interval.rawValue, forKey: "Enhanced.interval"); schedule() }
@@ -188,15 +187,6 @@ final class Automation: NSObject, ObservableObject, NSMenuDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 
     @objc func showSettings() {
-        if settings == nil {
-            let panel = NSWindow(contentViewController: AutomationSettings.controller())
-            panel.title = enhancedText("Latest Enhanced · Automation", "Latest 增强版 · 自动化")
-            panel.styleMask = [.titled, .closable, .miniaturizable]
-            panel.isReleasedWhenClosed = false
-            panel.center()
-            settings = NSWindowController(window: panel)
-        }
-        settings?.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        SettingsTabViewController.show(.automation)
     }
 }

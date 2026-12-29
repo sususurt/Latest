@@ -33,6 +33,29 @@ class SettingsTabItemViewController: NSViewController {
 
 /// Tab bar controller handling animation transitions between tab items.
 class SettingsTabViewController: NSTabViewController {
+	enum Pane: Int { case general, locations, automation }
+
+	private static let settingsWindow = NSStoryboard(name: "Main", bundle: nil)
+		.instantiateController(withIdentifier: "SettingsWindow") as? NSWindowController
+
+	static func show(_ pane: Pane) {
+		guard let controller = settingsWindow,
+			  let tabs = controller.window?.contentViewController as? SettingsTabViewController else { return }
+		controller.showWindow(nil)
+		tabs.selectedTabViewItemIndex = pane.rawValue
+		NSApp.activate(ignoringOtherApps: true)
+	}
+
+	override func viewDidLoad() {
+		super.viewDidLoad()
+		let automation = AutomationSettings.controller()
+		automation.title = enhancedText("Automation", "自动化")
+		let tab = NSTabViewItem(viewController: automation)
+		tab.image = NSImage(systemSymbolName: "clock", accessibilityDescription: nil)
+		tab.label = automation.title ?? ""
+		addTabViewItem(tab)
+	}
+
 	
 	// MARK: - View Lifecycle
 	
@@ -67,7 +90,7 @@ class SettingsTabViewController: NSTabViewController {
 
 		// Cache the size of the tab item
 		if let tabViewItem = tabViewItem, let size = tabViewItem.view?.frame.size {
-			tabViewSizes[tabViewItem] = size
+			tabViewSizes[tabViewItem] = tabViewItem.viewController is SettingsTabItemViewController ? size : tabViewItem.view?.fittingSize
 		}
 	}
 	

@@ -221,6 +221,11 @@ extension App {
 			return nil
 		}
 
+		func compact(includeNew: Bool) -> String {
+			guard includeNew, let rawNew, rawCurrent != rawNew else { return rawCurrent }
+			return rawCurrent + " → " + rawNew
+		}
+
 		/// Returns version string by optionally combining the current and new version.
 		func combined(includeNew: Bool) -> String {
 			if let rawNew, includeNew, rawCurrent != rawNew {

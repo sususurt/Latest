@@ -1,4 +1,5 @@
 import XCTest
+import class SwiftUI.NSHostingController
 @testable import Latest
 
 final class EnhancedTest: XCTestCase {
@@ -161,11 +162,13 @@ extension EnhancedTest {
         let items = controller.toolbarDefaultItemIdentifiers(toolbar).compactMap {
             controller.toolbar(toolbar, itemForItemIdentifier: $0, willBeInsertedIntoToolbar: true)
         }
-        XCTAssertEqual(items.count, 2)
-        XCTAssertEqual(items.compactMap(\.action), [
-            #selector(MainWindowController.reload(_:)), #selector(MainWindowController.updateAll(_:))
-        ])
-        let refresh = try XCTUnwrap(items.first as? RefreshToolbarItem)
+        XCTAssertEqual(items.count, 5)
+        XCTAssertEqual(items.first?.action, #selector(MainWindowController.showOverview))
+        XCTAssertTrue(items[1] is NSMenuToolbarItem)
+        XCTAssertEqual(items[2].action, #selector(MainWindowController.reload(_:)))
+        XCTAssertEqual(items[3].action, #selector(MainWindowController.updateAll(_:)))
+        XCTAssertEqual(items.last?.action, #selector(MainWindowController.showPreferences))
+        let refresh = try XCTUnwrap(items[2] as? RefreshToolbarItem)
         let button = try XCTUnwrap(refresh.view as? NSButton)
         let indicator = try XCTUnwrap(button.subviews.compactMap { $0 as? NSProgressIndicator }.first)
         let size = button.fittingSize
@@ -221,12 +224,15 @@ extension EnhancedTest {
         list.selectApp(at: nil)
         XCTAssertFalse(list.placeholderLabel.isHidden)
         XCTAssertEqual(list.placeholderLabel.stringValue, enhancedText("No Matching Apps", "没有匹配的应用"))
-        XCTAssertTrue(detail.children.isEmpty)
+        let host = try XCTUnwrap(detail.children.first as? NSHostingController<UpdateOverview>)
+        XCTAssertEqual(host.rootView.snapshot.state, .search)
+        XCTAssertTrue(host.rootView.snapshot.items.isEmpty)
         list.snapshot = AppListSnapshot(withApps: [candidate()], filterQuery: nil)
         list.selectApp(at: nil)
         XCTAssertTrue(list.placeholderLabel.isHidden)
         XCTAssertFalse(list.tableView.isHidden)
-        XCTAssertFalse(detail.children.isEmpty)
+        XCTAssertEqual(detail.children.count, 1)
+        XCTAssertEqual(host.rootView.snapshot.state, .available)
     }
 
     @MainActor
@@ -307,5 +313,36 @@ extension EnhancedTest {
         cell.section = .init(title: "更新", shortTitle: "更新", numberOfApps: 1)
         XCTAssertEqual(title.stringValue, "更新")
         XCTAssertEqual(count.stringValue, 1.formatted())
+    }
+}
+
+extension EnhancedTest {
+    func testOverviewPrioritizesUpdatesAndRespectsSearch() {
+        let update = candidate()
+        let list = AppListSnapshot(withApps: [update], filterQuery: nil)
+        XCTAssertEqual(OverviewSnapshot(list: list, checking: true).state, .checking)
+        let result = OverviewSnapshot(list: list, checking: false)
+        XCTAssertEqual(result.state, .available)
+        XCTAssertEqual(result.items.first?.identifier, update.identifier)
+        XCTAssertEqual(update.localizedVersionInformation?.compact(includeNew: true), "1 → 2")
+        let filtered = AppListSnapshot(withApps: [update], filterQuery: "Other")
+        XCTAssertEqual(OverviewSnapshot(list: filtered, checking: false).state, .search)
+        XCTAssertTrue(OverviewSnapshot(list: filtered, checking: false).items.isEmpty)
+        let failure = App(bundle: bundle(), update: .failure(URLError(.timedOut)), isIgnored: false)
+        let failed = AppListSnapshot(withApps: [failure], filterQuery: nil)
+        XCTAssertEqual(OverviewSnapshot(list: failed, checking: false).state, .attention)
+        let empty = AppListSnapshot(withApps: [], filterQuery: nil)
+        XCTAssertEqual(OverviewSnapshot(list: empty, checking: false).state, .empty)
+    }
+
+    @MainActor
+    func testUnifiedSettingsHaveThreeDistinctPanes() throws {
+        let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let window = try XCTUnwrap(storyboard.instantiateController(withIdentifier: "SettingsWindow") as? NSWindowController)
+        let tabs = try XCTUnwrap(window.window?.contentViewController as? SettingsTabViewController)
+        _ = tabs.view
+        XCTAssertEqual(tabs.tabViewItems.count, 3)
+        XCTAssertTrue(tabs.tabViewItems.first?.viewController is GeneralSettingsViewController)
+        XCTAssertTrue(tabs.tabViewItems.last?.viewController is NSHostingController<AutomationSettings>)
     }
 }

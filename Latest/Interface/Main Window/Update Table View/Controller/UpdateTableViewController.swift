@@ -70,6 +70,8 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
             self.tableView.rowHeight = cell.frame.height
         }
                         
+		tableView.gridStyleMask = []
+		searchField.placeholderString = enhancedText("Search apps", "搜索应用")
         self.tableViewMenu.delegate = self
         self.tableView.menu = self.tableViewMenu
 		
@@ -179,7 +181,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
 		// Ensure the index is valid
 		guard row >= 0 && row < self.apps.count else { return -1 }
-		return self.snapshot.isSectionHeader(at: row) ? 34 : 65
+		return self.snapshot.isSectionHeader(at: row) ? 34 : 50
     }
     
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
@@ -298,9 +300,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 			self.scrubber?.animator().selectedIndex = -1
 			
 			// Clear release notes
-			if let detailViewController = self.releaseNotesViewController {
-				detailViewController.clearSelection(hasApps: !apps.isEmpty)
-			}
+			releaseNotesViewController?.showOverview()
             
             return
         }
@@ -442,6 +442,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 	func updateCheckStatus() {
 		updatePlaceholderVisibility()
 		updateTitleAndBadge()
+		if selectedApp == nil { releaseNotesViewController?.showOverview() }
 	}
 
 	private func updatePlaceholderVisibility() {
@@ -465,7 +466,8 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		statusText = String.localizedStringWithFormat(format, count)
         
 		self.scrubber?.reloadData()
-		self.view.window?.subtitle = UpdateCheckCoordinator.shared.isChecking ? RefreshToolbarItem.checkingLabel : statusText
+		let checking = UpdateCheckCoordinator.shared.isChecking
+		self.view.window?.subtitle = checking ? RefreshToolbarItem.checkingLabel : (count > 0 ? statusText : "")
 	}
 	
 	private func ensureSelection() {

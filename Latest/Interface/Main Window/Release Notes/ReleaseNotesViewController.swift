@@ -7,7 +7,7 @@
 //
 
 import Cocoa
-import WebKit
+import SwiftUI
 
 /// The container for release notes content
 fileprivate enum ReleaseNotesContent {
@@ -121,16 +121,23 @@ class ReleaseNotesViewController: NSViewController {
     
     /// The current content presented on screen
     private var content: ReleaseNotesContent?
+	weak var list: UpdateTableViewController?
+	private var overview: NSHostingController<UpdateOverview>?
+	private var headerTop: NSLayoutConstraint?
 
     // MARK: - View Lifecycle
     
     override func viewWillAppear() {
         super.viewWillAppear()
         
-        let constraint = NSLayoutConstraint(item: self.appInfoContentView!, attribute: .top, relatedBy: .equal, toItem: self.view.window?.contentLayoutGuide, attribute: .top, multiplier: 1.0, constant: 0)
-        constraint.isActive = true
-
-		self.clearSelection()
+		if headerTop == nil, let guide = view.window?.contentLayoutGuide as? NSLayoutGuide {
+			headerTop = appInfoContentView.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8)
+			headerTop?.isActive = true
+		}
+		appNameTextField.font = .systemFont(ofSize: 20, weight: .bold)
+		appVersionTextField.font = .systemFont(ofSize: 13, weight: .medium)
+		appDateTextField.font = .systemFont(ofSize: 12)
+		if app == nil { showOverview() }
 	}
 	
     
@@ -154,10 +161,16 @@ class ReleaseNotesViewController: NSViewController {
      */
 	func display(releaseNotesFor app: App?) {
 		guard let app = app else {
-			self.clearSelection()
+			self.showOverview()
 			return
 		}
 		
+		if overview != nil {
+			overview?.view.removeFromSuperview()
+			overview?.removeFromParent()
+			overview = nil
+		}
+		if self.app?.identifier != app.identifier { removeContent() }
         self.display(app)
 
 		// Delay the loading screen to avoid flickering
@@ -197,9 +210,9 @@ class ReleaseNotesViewController: NSViewController {
         self.appNameTextField.stringValue = app.name
         
 		// Version Information
-        if let versionInformation = app.localizedVersionInformation {
-			self.appVersionTextField.stringValue = versionInformation.combined(includeNew: app.updateAvailable)
-		}
+		appVersionTextField.stringValue = app.localizedVersionInformation?.combined(includeNew: app.updateAvailable) ?? ""
+		appVersionTextField.toolTip = appVersionTextField.stringValue
+		appNameTextField.toolTip = app.name
 		
 		// Support state
 		self.supportStateButton.isHidden = !(AppListSettings.shared.includeUnsupportedApps || AppListSettings.shared.includeAppsWithLimitedSupport)
@@ -215,12 +228,11 @@ class ReleaseNotesViewController: NSViewController {
 		}
 		
 		// Date
-		if let date = app.latestUpdateDate {
-            self.appDateTextField.stringValue = appDateFormatter.string(from: date)
-            self.appDateTextField.isHidden = false
-        } else {
-            self.appDateTextField.isHidden = true
-        }
+		let metadata = [app.source.sourceName, app.latestUpdateDate.map(appDateFormatter.string(from:))]
+			.compactMap { $0 }.joined(separator: "  ·  ")
+		appDateTextField.stringValue = metadata
+		appDateTextField.toolTip = metadata
+		appDateTextField.isHidden = metadata.isEmpty
 		
 		// Update Action
 		if app.updateAvailable, let name = app.externalUpdaterName {
@@ -230,24 +242,41 @@ class ReleaseNotesViewController: NSViewController {
 		}
         
         
+		externalUpdateLabel.isHidden = externalUpdateLabel.stringValue.isEmpty
         self.updateInsets()
     }
 	
-	func clearSelection(hasApps: Bool = true) {
+	func showOverview() {
+		guard isViewLoaded else { return }
 		loadingTimer?.invalidate()
 		releaseNotesProvider.cancel()
-		self.app = nil
-		self.appInfoBackgroundView.isHidden = true
-		// When the list is empty it already explains why there is nothing to select.
-		guard hasApps else {
-			removeContent()
+		app = nil
+		appInfoBackgroundView.isHidden = true
+		removeContent()
+		guard let list else { return }
+		let snapshot = OverviewSnapshot(list: list.snapshot, checking: UpdateCheckCoordinator.shared.isChecking)
+		let page = UpdateOverview(automation: .shared, snapshot: snapshot) { [weak list] app in
+			guard let list, let index = list.snapshot.index(of: app) else { return }
+			list.selectApp(at: index)
+		}
+		if let overview {
+			overview.rootView = page
 			return
 		}
-
-		// Prepare for empty state
-		let error = LatestError.custom(title: NSLocalizedString("NoAppSelectedTitle", comment: "Title of release notes empty state"),
-									   description: NSLocalizedString("NoAppSelectedDescription", comment: "Description of release notes empty state"))
-		self.show(error)
+		let host = NSHostingController(rootView: page)
+		host.sizingOptions = []
+		overview = host
+		addChild(host)
+		let panel = host.view
+		panel.translatesAutoresizingMaskIntoConstraints = false
+		view.addSubview(panel)
+		let guide = view.window?.contentLayoutGuide as? NSLayoutGuide
+		NSLayoutConstraint.activate([
+			panel.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+			panel.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+			panel.topAnchor.constraint(equalTo: guide?.topAnchor ?? view.topAnchor),
+			panel.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+		])
 	}
 
 	private func removeContent() {

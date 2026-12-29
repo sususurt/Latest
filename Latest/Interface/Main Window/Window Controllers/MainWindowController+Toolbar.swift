@@ -13,7 +13,8 @@ extension MainWindowController: NSToolbarDelegate {
 	// MARK: - Toolbar Delegate
 	
 	func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-		[.flexibleSpace, .checkForUpdatesActionItem, .updateAllActionItem, .sidebarTrackingSeparator]
+		[.flexibleSpace, .overview, .listOptions, .sidebarTrackingSeparator, .flexibleSpace,
+		 .checkForUpdatesActionItem, .updateAllActionItem, .space, .settings]
 	}
 	
 	func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -22,6 +23,23 @@ extension MainWindowController: NSToolbarDelegate {
 	
 	func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
 		switch itemIdentifier {
+		case .overview, .settings:
+			let home = itemIdentifier == .overview
+			let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+			item.label = home ? enhancedText("Overview", "概览") : enhancedText("Settings", "设置")
+			item.image = NSImage(systemSymbolName: home ? "house" : "gearshape", accessibilityDescription: nil)
+			item.toolTip = item.label
+			item.target = self
+			item.action = home ? #selector(showOverview) : #selector(showPreferences)
+			return item
+		case .listOptions:
+			let item = NSMenuToolbarItem(itemIdentifier: itemIdentifier)
+			item.label = enhancedText("Sort and Filter", "排序与筛选")
+			item.toolTip = item.label
+			item.image = NSImage(systemSymbolName: "line.3.horizontal.decrease.circle", accessibilityDescription: nil)
+			item.showsIndicator = false
+			item.menu = listOptionsMenu
+			return item
 		case .checkForUpdatesActionItem:
 			return refreshItem
 		case .updateAllActionItem:
@@ -106,6 +124,10 @@ final class RefreshToolbarItem: NSToolbarItem {
 }
 
 private extension NSToolbarItem.Identifier {
+	static let overview = NSToolbarItem.Identifier("latest.overview")
+	static let listOptions = NSToolbarItem.Identifier("latest.listOptions")
+	static let settings = NSToolbarItem.Identifier("latest.settings")
+
 	/// Action for checking for updates
 	static let checkForUpdatesActionItem = NSToolbarItem.Identifier("latest.checkForUpdatesActionItem")
 	

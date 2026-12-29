@@ -21,8 +21,6 @@ class UpdateCell: NSTableCellView {
     /// The label displaying the current version of the app
     @IBOutlet private weak var currentVersionTextField: NSTextField!
     
-    /// The label displaying the newest version available for the app
-    @IBOutlet private weak var newVersionTextField: NSTextField!
 	
 	/// The stack view holding the cells contents.
 	@IBOutlet private weak var contentStackView: NSStackView!
@@ -85,14 +83,14 @@ class UpdateCell: NSTableCellView {
 	}()
 	
 	private func updateContents() {
-		guard let app = self.app, let versionInformation = app.localizedVersionInformation else { return }
+		guard let app else { return }
 		
 		self.updateTitle()
 		
 		// Update the contents of the cell
-        self.currentVersionTextField.stringValue = versionInformation.current
-		self.newVersionTextField.stringValue = versionInformation.new ?? ""
-        self.newVersionTextField.isHidden = !app.updateAvailable
+		let version = app.localizedVersionInformation
+		currentVersionTextField.stringValue = version?.compact(includeNew: app.updateAvailable) ?? "—"
+		currentVersionTextField.toolTip = version?.combined(includeNew: app.updateAvailable)
 		self.dateTextField.stringValue = dateFormatter.string(from: app.updateDate)
 		
 		// Support state
@@ -121,7 +119,8 @@ class UpdateCell: NSTableCellView {
         }
         dateTextField.stringValue = status
         dateTextField.toolTip = dateFormatter.string(from: app.updateDate)
-        dateTextField.textColor = app.updateAvailable ? .controlAccentColor : .secondaryLabelColor
+        dateTextField.textColor = .secondaryLabelColor
+        dateTextField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         nameTextField.font = .systemFont(ofSize: 13, weight: .semibold)
     }
 

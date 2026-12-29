@@ -109,8 +109,8 @@ class UpdateButton: NSButton {
 		var size = super.intrinsicContentSize
 		
 		if (self.title.count > 0) {
-			size.height = 21
-			size.width += 12
+			size.height = showActionButton ? 28 : 22
+			size.width += showActionButton ? 26 : 12
 		} else {
 			size.height = 31
 			size.width = size.height

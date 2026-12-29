@@ -25,6 +25,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    @IBAction func openSettings(_ sender: Any?) {
+        SettingsTabViewController.show(.general)
+    }
+
     @IBAction func viewUpstream(_ sender: Any?) {
         NSWorkspace.shared.open(URL(string: "https://github.com/mangerlahn/Latest/releases")!)
     }

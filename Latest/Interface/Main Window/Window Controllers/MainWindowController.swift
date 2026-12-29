@@ -66,9 +66,15 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
             self.listViewController.checkForUpdates()
         }
         self.listViewController.releaseNotesViewController = self.releaseNotesViewController
+		self.releaseNotesViewController.list = self.listViewController
+		window?.contentMinSize = NSSize(width: 740, height: 420)
 
         if let splitViewController = self.contentViewController as? NSSplitViewController {
-			splitViewController.splitView.autosaveName = "MainSplitView"
+			let sidebar = splitViewController.splitViewItems[0]
+			sidebar.minimumThickness = 300
+			sidebar.maximumThickness = 460
+			sidebar.preferredThicknessFraction = 0.36
+			splitViewController.splitView.autosaveName = "EnhancedSplitView"
 			
             let detailItem = splitViewController.splitViewItems[1]
             detailItem.collapseBehavior = .preferResizingSplitViewWithFixedSiblings
@@ -78,6 +84,23 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
     
     // MARK: - Action Methods
     
+	@objc func showOverview() {
+		listViewController.searchField.stringValue = ""
+		listViewController.selectApp(at: nil)
+		listViewController.queueSnapshot()
+		window?.makeFirstResponder(listViewController.tableView)
+	}
+
+	@objc func showPreferences() {
+		SettingsTabViewController.show(.general)
+	}
+
+	lazy var listOptionsMenu: NSMenu = {
+		let menu = NSMenu()
+		menu.delegate = self
+		return menu
+	}()
+
     /// Reloads the list / checks for updates
     @IBAction func reload(_ sender: Any?) {
         self.listViewController.checkForUpdates()
@@ -150,6 +173,16 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
     }
     
     func menuNeedsUpdate(_ menu: NSMenu) {
+		if menu === listOptionsMenu {
+			menu.removeAllItems()
+			menu.items = sortByMenuItems
+			menu.addItem(.separator())
+			menu.addItem(withTitle: enhancedText("Show Installed Apps", "显示已安装的应用"),
+						 action: #selector(toggleShowInstalledUpdates(_:)), keyEquivalent: "")
+			menu.addItem(withTitle: enhancedText("Show Ignored Apps", "显示已忽略的应用"),
+						 action: #selector(toggleShowIgnoredUpdates(_:)), keyEquivalent: "")
+			menu.items.forEach { $0.target = self }
+		}
         menu.items.forEach { (menuItem) in
 			// Sort By menu constructed dynamically
 			if menuItem.identifier == NSUserInterfaceItemIdentifier(rawValue: "sortByMenu") {

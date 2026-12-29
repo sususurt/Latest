@@ -14,7 +14,7 @@ fileprivate let ReleaseNotesTextParagraphCellIdentifier = NSUserInterfaceItemIde
 class ReleaseNotesTextViewController: NSViewController {
 
 	/// The inset of the text
-	let contentInset: CGFloat = 14
+	let contentInset: CGFloat = 23
 	
     /// The view displaying the release notes
     @IBOutlet var textView: NSTextView!
@@ -59,7 +59,7 @@ class ReleaseNotesTextViewController: NSViewController {
     private func format(_ attributedString: NSAttributedString) -> NSAttributedString {
         let string = NSMutableAttributedString(attributedString: attributedString)
         let textRange = NSMakeRange(0, attributedString.length)
-        let defaultFont = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let defaultFont = NSFont.systemFont(ofSize: 14)
         
         // Fix foreground color
         string.removeAttribute(.foregroundColor, range: textRange)
