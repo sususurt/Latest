@@ -4,7 +4,7 @@ This is an independent macOS build maintained on the [enhanced branch](https://g
 
 ## Using the fork
 
-Open the overview with the house button. Choose a release to read its notes, or use the sidebar to search, sort and filter the list. The sidebar and release details identify Homebrew in amber, Web in indigo and Mac App Store in teal. During an installation the sidebar shows progress in place of the source. The refresh icon shows progress in place. The overview reports failed checks separately from available updates.
+Open the overview with the house button. Choose a release to read its notes, or use the sidebar to search, sort and filter the list. Source labels use subtle orange, indigo and teal tints for Homebrew, Web and Mac App Store. Selected rows follow the system selection color. Open uses a standard button with a small arrow in the details pane. Updates handled by Latest use the accent color. During an installation the sidebar shows progress in place of the source. The refresh icon shows progress in place. The overview reports failed checks separately from available updates.
 
 Choose **Settings → Automation** or **Latest → Automation…** (Option-Command-comma). The default is a launch check plus manual refresh. Scheduled checks run hourly, daily or weekly while Latest is running. Closing the window keeps the process alive when scheduling or the menu bar is enabled. Click the Dock icon or the menu bar item to reopen. Quit stops scheduling. A missed check can run after wake.
 

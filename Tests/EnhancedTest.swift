@@ -362,6 +362,7 @@ extension EnhancedTest {
 }
 
 extension EnhancedTest {
+    @MainActor
     func testSourceBadgesKeepTextContrastInBothAppearances() throws {
         func luminance(_ color: NSColor) throws -> CGFloat {
             let rgb = try XCTUnwrap(color.usingColorSpace(.sRGB))
@@ -372,14 +373,22 @@ extension EnhancedTest {
                 + 0.0722 * linear(rgb.blueComponent)
         }
 
-        for dark in [false, true] {
-            XCTAssertNil(App.Source.none.badgeColors(dark: dark))
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            let appearance = try XCTUnwrap(NSAppearance(named: name))
+            XCTAssertNil(App.Source.none.badgeColors(emphasized: false, increaseContrast: false))
             for source in [App.Source.homebrew, .sparkle, .appStore] {
-                let colors = try XCTUnwrap(source.badgeColors(dark: dark))
-                let foreground = try luminance(colors.foreground)
-                let background = try luminance(colors.background)
-                let contrast = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
-                XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(source) dark=\(dark)")
+                for (selected, increased) in [(false, false), (true, false), (false, true), (true, true)] {
+                    var pair: (foreground: NSColor, background: NSColor)?
+                    appearance.performAsCurrentDrawingAppearance {
+                        pair = source.badgeColors(emphasized: selected, increaseContrast: increased)
+                    }
+                    let colors = try XCTUnwrap(pair)
+                    XCTAssertEqual(colors.background.alphaComponent, 1)
+                    let foreground = try luminance(colors.foreground)
+                    let background = try luminance(colors.background)
+                    let contrast = (max(foreground, background) + 0.05) / (min(foreground, background) + 0.05)
+                    XCTAssertGreaterThanOrEqual(contrast, increased ? 7 : 4.5, "\(source) \(name), selected=\(selected)")
+                }
             }
         }
     }
@@ -411,6 +420,10 @@ extension EnhancedTest {
                 let group = try XCTUnwrap(status.arrangedSubviews.first as? NSStackView)
                 let badge = try XCTUnwrap(group.arrangedSubviews.compactMap { $0 as? SourceBadgeField }.first)
                 let button = try XCTUnwrap(status.arrangedSubviews.compactMap { $0 as? UpdateButton }.first)
+                cell.backgroundStyle = .emphasized
+                XCTAssertEqual(badge.cell?.backgroundStyle, .emphasized)
+                cell.backgroundStyle = .normal
+                XCTAssertEqual(badge.cell?.backgroundStyle, .normal)
                 XCTAssertFalse(badge.allowsVibrancy)
                 XCTAssertEqual(badge.source, source)
                 XCTAssertEqual(badge.stringValue, source.sourceName ?? badge.toolTip)
@@ -423,5 +436,55 @@ extension EnhancedTest {
                 XCTAssertEqual(badge.stringValue, "65%")
             }
         }
+    }
+}
+
+extension EnhancedTest {
+    @MainActor
+    func testDetailButtonSwitchesBetweenOpenExternalAndBuiltInActions() throws {
+        let previousWindow = Automation.shared.window
+        let previousDelegate = UpdateCheckCoordinator.shared.progressDelegate
+        defer {
+            Automation.shared.window = previousWindow
+            UpdateCheckCoordinator.shared.progressDelegate = previousDelegate
+        }
+        let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let window = try XCTUnwrap(storyboard.instantiateInitialController() as? MainWindowController)
+        let details = window.releaseNotesViewController
+        _ = details.view
+        let button = try XCTUnwrap(details.updateButton)
+        defer { button.app = nil }
+
+        let local = App(bundle: bundle(), update: nil, isIgnored: false)
+        let open = NSLocalizedString("OpenAction", comment: "")
+        let update = NSLocalizedString("UpdateAction", comment: "")
+        button.app = local
+        XCTAssertEqual(button.title, open)
+        XCTAssertTrue(button.isBordered)
+        XCTAssertEqual(button.bezelStyle, .push)
+        XCTAssertNil(button.bezelColor)
+        XCTAssertEqual(button.imagePosition, .imageTrailing)
+        XCTAssertNotNil(button.image)
+        XCTAssertTrue(button.target === button)
+        XCTAssertEqual(button.action, #selector(UpdateButton.performAction(_:)))
+
+        var externalOpened = false
+        let external = App.Update(app: local.bundle, remoteVersion: Version(versionNumber: "2", buildNumber: nil),
+                                  minimumOSVersion: nil, source: .appStore, date: nil, releaseNotes: nil,
+                                  updateAction: .external(label: "App Store") { _ in externalOpened = true })
+        button.app = candidate()
+        XCTAssertEqual(button.title, update)
+        XCTAssertNil(button.image)
+        XCTAssertNotNil(button.bezelColor)
+        button.app = App(bundle: local.bundle, update: .success(external), isIgnored: false)
+        XCTAssertEqual(button.title, open)
+        XCTAssertNotNil(button.image)
+        XCTAssertNil(button.bezelColor)
+        button.performClick(nil)
+        XCTAssertTrue(externalOpened)
+        button.app = candidate()
+        XCTAssertEqual(button.title, update)
+        XCTAssertNil(button.image)
+        XCTAssertEqual(button.imagePosition, .noImage)
     }
 }

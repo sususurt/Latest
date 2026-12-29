@@ -17,7 +17,7 @@ class UpdateButton: NSButton {
 		case none
 		
 		/// A state where the update button should be shown.
-		case update
+		case update, external
 		
 		/// A state where the open button should be shown.
 		case open
@@ -35,7 +35,7 @@ class UpdateButton: NSButton {
 			switch self {
 			case .none:
 				return .none
-			case .update, .open, .error:
+			case .update, .external, .open, .error:
 				return .button
 			case .progress:
 				return .progress
@@ -73,13 +73,6 @@ class UpdateButton: NSButton {
 		return self.cell as! UpdateButtonCell
 	}
 	
-	/// The background color for this button. Animatable.
-	@objc dynamic var backgroundColor: NSColor = .quaternaryLabelColor {
-		didSet {
-			self.needsDisplay = true
-		}
-	}
-
 	/// Temporary reference to the last occurred error.
 	private var error: Error?
 	
@@ -89,11 +82,11 @@ class UpdateButton: NSButton {
 	override func awakeFromNib() {
 		super.awakeFromNib()
 		
-		self.target = self;
-		self.action = #selector(performAction(_:))
-		
-		self.isBordered = false
-		self.contentTintColor = .controlAccentColor
+		target = self
+		action = #selector(performAction(_:))
+		bezelStyle = .push
+		imageHugsTitle = true
+		contentTintColor = nil
 	}
 	
 	deinit {
@@ -106,27 +99,18 @@ class UpdateButton: NSButton {
 	// MARK: - Interface Updates
 	
 	override var intrinsicContentSize: NSSize {
-		var size = super.intrinsicContentSize
-		
-		if (self.title.count > 0) {
-			size.height = showActionButton ? 28 : 22
-			size.width += showActionButton ? 26 : 12
-		} else {
-			size.height = 31
-			size.width = size.height
-		}
-		
-		return size
+		if isBordered { return super.intrinsicContentSize }
+		return NSSize(width: 31, height: 31)
 	}
-		
+
 	/// Updates the UI state with the given progress definition.
 	private func updateInterface(with state: UpdateOperation.ProgressState) {
 		switch state {
 		case .none:
-			if let app = self.app, self.showActionButton || app.updateAvailable {
-				self.updateInterfaceVisibility(with: app.updateAvailable ? .update : .open)
+			if let app, app.updateAvailable {
+				updateInterfaceVisibility(with: app.externalUpdaterName == nil ? .update : .external)
 			} else {
-				self.updateInterfaceVisibility(with: .none)
+				updateInterfaceVisibility(with: showActionButton && app != nil ? .open : .none)
 			}
 		
 		case .pending:
@@ -183,34 +167,40 @@ class UpdateButton: NSButton {
 		self.interfaceState = state
 		self.contentCell.contentType = state.contentType
 		
-		var title: String?
-		var image: NSImage?
+		// Let AppKit size and draw the action. Progress and errors use the compact custom cell.
+		toolTip = nil
+		let opensApp = state == .open || state == .external
+		isBordered = opensApp || state == .update
+		controlSize = isBordered ? (showActionButton ? .large : .small) : .regular
+		bezelColor = state == .update ? .controlAccentColor : nil
+		if #available(macOS 26.0, *) {
+			tintProminence = state == .update ? .primary : .automatic
+		}
+
 		switch state {
 		case .update:
-			title = app?.externalUpdaterName == nil ? NSLocalizedString("UpdateAction", comment: "Action to update a given app.") : enhancedText("Open", "打开")
-		case .open:
+			title = NSLocalizedString("UpdateAction", comment: "Action to update a given app.")
+			image = nil
+		case .open, .external:
 			title = NSLocalizedString("OpenAction", comment: "Action to open a given app.")
+			image = showActionButton ? NSImage(systemSymbolName: "arrow.up.forward", accessibilityDescription: nil) : nil
 		case .error:
+			title = ""
 			image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: NSLocalizedString("ErrorButtonAccessibilityTitle", comment: "Description of button that opens an error dialogue."))
 		default:
-			()
+			title = ""
+			image = nil
 		}
-		
-		// Beginning with macOS 14, the button text is no longer uppercase
-		if #available(macOS 14.0, *) {
-			self.title = title ?? ""
-		} else {
-			self.title = title?.localizedUppercase ?? ""
-		}
-		self.image = image
+		imagePosition = image == nil ? .noImage : (opensApp ? .imageTrailing : .imageOnly)
+		invalidateIntrinsicContentSize()
+		needsDisplay = true
 	}
-	
-	
+
 	// MARK: - Actions
 	
 	@objc func performAction(_ sender: UpdateButton) {
 		switch self.interfaceState {
-		case .update:
+		case .update, .external:
 			self.app?.performUpdate()
 		case .open:
 			self.app?.open()
@@ -270,17 +260,4 @@ private extension UpdateButton {
 		return alert
 	}
 	
-}
-
-// MARK: - Animator Proxy
-extension UpdateButton {
-	 override func animation(forKey key: NSAnimatablePropertyKey) -> Any? {
-		switch key {
-		case "backgroundColor":
-			return CABasicAnimation()
-			
-		default:
-			return super.animation(forKey: key)
-		}
-	}
 }

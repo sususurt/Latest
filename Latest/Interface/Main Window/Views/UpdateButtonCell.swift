@@ -16,7 +16,7 @@ class UpdateButtonCell: NSButtonCell {
 		/// No button shape is rendered at all.
 		case none
 		
-		/// The button is rendered in a pill-shaped manner.
+		/// AppKit draws the button title and optional symbol.
 		case button
 		
 		/// A indeterminate activity indicator will be rendered.
@@ -72,16 +72,6 @@ class UpdateButtonCell: NSButtonCell {
 	}
 	
 	
-	// MARK: - Interface Updates
-	
-	override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
-		super.highlight(flag, withFrame: cellFrame, in: controlView)
-		
-		// On mouseDown, make the background slightly darker
-		self.view.animator().backgroundColor = flag ? .tertiaryLabelColor : .quaternaryLabelColor
-	}
-	
-	
 	// MARK: - Drawing
 	
 	override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
@@ -89,52 +79,14 @@ class UpdateButtonCell: NSButtonCell {
 		case .none:
 			return
 		case .button:
-			self.drawButtonBackground(withFrame: cellFrame)
+			super.drawInterior(withFrame: cellFrame, in: controlView)
 		case .indeterminate:
 			self.drawIndeterminateActivityIndicator(withFrame: cellFrame)
 		case .progress:
 			self.drawProgressIndicator(withFrame: cellFrame, controlView: controlView)
 		}
-		
-		super.drawInterior(withFrame: cellFrame, in: controlView)
 	}
-	
-	override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
-		let string = NSMutableAttributedString(attributedString: title)
-		let range = NSMakeRange(0, string.length)
-		
-		// Adjust the styling of the button
-		let color: NSColor = view.app?.updateAvailable == true ? .white : .labelColor
-		string.addAttribute(.foregroundColor, value: color, range: range)
-		string.addAttribute(.font, value: NSFont.systemFont(ofSize: self.font!.pointSize - 1, weight: .medium), range: range)
-		
-		// Slightly shift frame to account for adjusted font size
-		var adjustedFrame = frame
-		adjustedFrame.origin.y -= 1
-				
-		return super.drawTitle(string, withFrame: adjustedFrame, in: controlView)
-	}
-	
-	override func drawImage(_ image: NSImage, withFrame frame: NSRect, in controlView: NSView) {
-		// Adjust the position
-		var adjustedFrame = frame
-		adjustedFrame.origin.y -= 1
-		
-		super.drawImage(image, withFrame: adjustedFrame, in: controlView)
-	}
-	
-	private func drawButtonBackground(withFrame frame: NSRect) {
-		let radius = frame.height / 2.0
-		let path = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
-		
-		if view.app?.updateAvailable == true {
-			Self.tintColor.withAlphaComponent(isHighlighted ? 0.75 : 1).setFill()
-		} else {
-			view.backgroundColor.setFill()
-		}
-		path.fill()
-	}
-	
+
 	private func drawIndeterminateActivityIndicator(withFrame frame: NSRect) {
 		guard var progress = self.displayLink?.progress else {
 			assertionFailure("No display link set to draw with")

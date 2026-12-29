@@ -169,8 +169,10 @@ final class SourceBadgeField: NSTextField {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        guard let colors = source.badgeColors(dark: dark) else {
+        guard let colors = source.badgeColors(
+            emphasized: cell?.backgroundStyle == .emphasized,
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        ) else {
             super.draw(dirtyRect)
             return
         }
@@ -189,17 +191,32 @@ final class SourceBadgeField: NSTextField {
 }
 
 extension App.Source {
-    /// Opaque fills preserve contrast over both the translucent sidebar and selection highlight.
-    func badgeColors(dark: Bool) -> (foreground: NSColor, background: NSColor)? {
-        func rgb(_ hex: Int) -> NSColor {
-            NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat((hex >> 8) & 255) / 255,
-                    blue: CGFloat(hex & 255) / 255, alpha: 1)
-        }
+    /// Resolve against the drawing appearance. A neutral, opaque base keeps selection
+    /// and sidebar materials from changing the contrast of the source label.
+    func badgeColors(emphasized: Bool, increaseContrast: Bool) -> (foreground: NSColor, background: NSColor)? {
+        let tint: NSColor
         switch self {
-        case .homebrew: return dark ? (rgb(0xFFD699), rgb(0x50391F)) : (rgb(0x78440B), rgb(0xFFECCF))
-        case .sparkle:  return dark ? (rgb(0xCDD6FF), rgb(0x333B61)) : (rgb(0x364889), rgb(0xE1E7FF))
-        case .appStore: return dark ? (rgb(0xA1E8DF), rgb(0x164843)) : (rgb(0x125F59), rgb(0xD5F3EC))
+        case .homebrew: tint = .systemOrange
+        case .sparkle:  tint = .systemIndigo
+        case .appStore: tint = .systemTeal
         case .none:     return nil
         }
+
+        func opaque(_ color: NSColor) -> NSColor {
+            (color.usingColorSpace(.sRGB) ?? color).withAlphaComponent(1)
+        }
+        let surface = opaque(.controlBackgroundColor)
+        let ink = opaque(.labelColor)
+        if emphasized {
+            // On a highlighted row, avoid competing with the user's accent color.
+            return (ink, surface.blended(withFraction: 0.24, of: opaque(.selectedContentBackgroundColor)) ?? surface)
+        }
+
+        let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let hue = opaque(tint)
+        let fill = surface.blended(withFraction: dark ? 0.055 : 0.10, of: ink) ?? surface
+        let text = surface.blended(withFraction: dark ? 0.72 : 0.78, of: ink) ?? ink
+        return (increaseContrast ? ink : text.blended(withFraction: 0.14, of: hue) ?? text,
+                fill.blended(withFraction: 0.075, of: hue) ?? fill)
     }
 }
