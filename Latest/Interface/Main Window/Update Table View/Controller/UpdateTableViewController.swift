@@ -175,7 +175,11 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 			return view
 		}
 		
-		return nil
+        let id = NSUserInterfaceItemIdentifier("UpdateAppRow")
+        let view = tableView.makeView(withIdentifier: id, owner: self) as? UpdateAppRowView ?? UpdateAppRowView()
+        view.identifier = id
+        view.hasFollowingApp = snapshot.app(at: row + 1) != nil
+        return view
     }
     
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {

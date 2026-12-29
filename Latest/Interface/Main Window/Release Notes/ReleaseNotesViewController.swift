@@ -88,6 +88,53 @@ fileprivate enum ReleaseNotesContent {
     }
 }
 
+/// Animate presentation layers only, so a new selection can immediately take over.
+@MainActor
+struct DetailTransition {
+    private let direction: CGFloat
+    private let reduceMotion: Bool
+
+    init(from previous: Int?, to next: Int?, reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
+        self.reduceMotion = reduceMotion
+        if !reduceMotion, let previous, let next, previous != next {
+            direction = next > previous ? 1 : -1
+        } else {
+            direction = 0
+        }
+    }
+
+    func crossfade(_ pane: NSView) {
+        let transition = CATransition()
+        transition.type = .fade
+        transition.duration = reduceMotion ? 0.1 : 0.16
+        transition.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        pane.layer?.add(transition, forKey: "Latest.detailFade")
+    }
+
+    func reveal(_ view: NSView, distance: CGFloat) {
+        view.wantsLayer = true
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = reduceMotion ? 0.1 : 0.18
+        let entrance = CAAnimationGroup()
+        entrance.duration = fade.duration
+        var animations = [fade]
+        if direction != 0 {
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.isAdditive = true
+            slide.fromValue = distance * direction * (view.superview?.isFlipped == true ? 1 : -1)
+            slide.toValue = 0
+            slide.duration = 0.24
+            animations.append(slide)
+            entrance.duration = slide.duration
+        }
+        entrance.animations = animations
+        entrance.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 0.85, 0.32, 1)
+        view.layer?.add(entrance, forKey: "Latest.detailEntrance")
+    }
+}
+
 /**
  This is a super rudimentary implementation of an release notes viewer.
  It can open urls or display HTML strings right away.
@@ -128,6 +175,11 @@ class ReleaseNotesViewController: NSViewController {
 
     // MARK: - View Lifecycle
     
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.wantsLayer = true
+    }
+
     override func viewWillAppear() {
         super.viewWillAppear()
         
@@ -166,13 +218,22 @@ class ReleaseNotesViewController: NSViewController {
 			return
 		}
 		
+        var entrance: DetailTransition?
+        if self.app?.identifier != app.identifier {
+            let previous = self.app.flatMap { list?.snapshot.index(of: $0) }
+            entrance = DetailTransition(from: previous, to: list?.snapshot.index(of: app))
+            entrance?.crossfade(view)
+            appIconImageView.image = nil
+            removeContent()
+        }
+
 		if overview != nil {
 			overview?.view.removeFromSuperview()
 			overview?.removeFromParent()
 			overview = nil
 		}
-		if self.app?.identifier != app.identifier { removeContent() }
         self.display(app)
+        entrance?.reveal(appInfoContentView, distance: 5)
 
 		// Delay the loading screen to avoid flickering
 		loadingTimer?.invalidate()
@@ -189,6 +250,12 @@ class ReleaseNotesViewController: NSViewController {
 				case .failure(let error):
 					self.show(error)
 			}
+
+            // WebKit can refine the same document several times during a single request.
+            if let body = self.content?.controller?.view {
+                entrance?.reveal(body, distance: 9)
+                entrance = nil
+            }
 		}
     }
 	
@@ -251,6 +318,7 @@ class ReleaseNotesViewController: NSViewController {
 		guard isViewLoaded else { return }
 		loadingTimer?.invalidate()
 		releaseNotesProvider.cancel()
+        if app != nil { DetailTransition(from: nil, to: nil).crossfade(view) }
 		app = nil
 		appInfoBackgroundView.isHidden = true
 		removeContent()

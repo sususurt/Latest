@@ -35,6 +35,13 @@ class UpdateCell: NSTableCellView {
 	@IBOutlet private weak var supportStateImageView: NSImageView!
 	
 	
+    /// Align with the title and the trailing status, including in right-to-left layouts.
+    var separatorSpan: NSRect {
+        let title = convert(nameTextField.alignmentRect(forFrame: nameTextField.frame), from: nameTextField.superview)
+        let status = convert(statusField.alignmentRect(forFrame: statusField.frame), from: statusField.superview)
+        return title.union(status).intersection(bounds)
+    }
+
 	// MARK: - Update Progress
 	
 	/// The app represented by this cell

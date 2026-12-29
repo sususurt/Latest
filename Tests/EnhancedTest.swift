@@ -92,8 +92,8 @@ extension EnhancedTest {
         XCTAssertEqual(CheckInterval.weekly.next(after: now), now.addingTimeInterval(604800))
     }
 
-    func candidate(source: App.Source = .sparkle, ignored: Bool = false) -> App {
-        let b = bundle()
+    func candidate(source: App.Source = .sparkle, ignored: Bool = false, appBundle: App.Bundle? = nil) -> App {
+        let b = appBundle ?? bundle()
         let update = App.Update(app: b, remoteVersion: Version(versionNumber: "2", buildNumber: nil),
                                 minimumOSVersion: nil, source: source, date: nil, releaseNotes: nil,
                                 updateAction: .builtIn { _ in XCTFail("Must not launch an installer") })
@@ -530,5 +530,78 @@ extension EnhancedTest {
         XCTAssertEqual(button.title, update)
         XCTAssertNil(button.image)
         XCTAssertEqual(button.imagePosition, .noImage)
+    }
+}
+
+extension EnhancedTest {
+    @MainActor
+    func testDetailMotionFollowsRowOrderAndRespectsReduceMotion() throws {
+        let pane = NSView()
+        let body = NSView()
+        pane.wantsLayer = true
+        pane.addSubview(body)
+        let key = "Latest.detailEntrance"
+        for (from, to, reduced, offset) in [(2, 5, false, -9), (5, 2, false, 9), (2, 5, true, 0)] {
+            let motion = DetailTransition(from: from, to: to, reduceMotion: reduced)
+            motion.reveal(body, distance: 9)
+            let group = try XCTUnwrap(body.layer?.animation(forKey: key) as? CAAnimationGroup)
+            let animations = try XCTUnwrap(group.animations as? [CABasicAnimation])
+            XCTAssertEqual(animations.first?.keyPath, "opacity")
+            XCTAssertEqual(animations.count, reduced ? 1 : 2)
+            let slide = animations.first { $0.keyPath == "transform.translation.y" }
+            XCTAssertEqual((slide?.fromValue as? NSNumber)?.intValue ?? 0, offset)
+            XCTAssertEqual(body.alphaValue, 1)
+            XCTAssertTrue(CATransform3DIsIdentity(try XCTUnwrap(body.layer?.transform)))
+        }
+    }
+
+    @MainActor
+    func testSwitchingDetailsAndSidebarSeparators() throws {
+        let previousWindow = Automation.shared.window
+        let previousDelegate = UpdateCheckCoordinator.shared.progressDelegate
+        defer {
+            Automation.shared.window = previousWindow
+            UpdateCheckCoordinator.shared.progressDelegate = previousDelegate
+        }
+        let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let window = try XCTUnwrap(storyboard.instantiateInitialController() as? MainWindowController)
+        let list = window.listViewController
+        let detail = window.releaseNotesViewController
+        _ = list.view
+        _ = detail.view
+        let first = candidate()
+        let second = candidate(appBundle: bundle(id: "test.second", path: "/Applications/Second.app"))
+        list.snapshot = AppListSnapshot(withApps: [first, second], filterQuery: nil)
+        list.tableView.reloadData()
+        let a = try XCTUnwrap(list.snapshot.index(of: first))
+        let b = try XCTUnwrap(list.snapshot.index(of: second))
+        let row = try XCTUnwrap(list.tableView(list.tableView, rowViewForRow: min(a, b)) as? UpdateAppRowView)
+        let last = try XCTUnwrap(list.tableView(list.tableView, rowViewForRow: max(a, b)) as? UpdateAppRowView)
+        XCTAssertFalse(last.showsSeparator)
+        XCTAssertTrue(row.showsSeparator)
+        row.isNextRowSelected = true
+        XCTAssertFalse(row.showsSeparator)
+        row.isNextRowSelected = false
+        row.isSelected = true
+        XCTAssertFalse(row.showsSeparator)
+        row.isSelected = false
+        XCTAssertTrue(row.showsSeparator)
+
+        let key = "Latest.detailEntrance"
+        for index in [a, b, a] {
+            list.selectApp(at: index)
+            XCTAssertTrue(detail.app === list.snapshot.app(at: index))
+            XCTAssertEqual(detail.children.count, 1)
+            XCTAssertNotNil(detail.appInfoContentView.layer?.animation(forKey: key))
+            XCTAssertNotNil(detail.children.first?.view.layer?.animation(forKey: key))
+        }
+        detail.appInfoContentView.layer?.removeAnimation(forKey: key)
+        detail.display(releaseNotesFor: candidate())
+        XCTAssertNil(detail.appInfoContentView.layer?.animation(forKey: key))
+        XCTAssertNil(detail.children.first?.view.layer?.animation(forKey: key))
+        list.selectApp(at: nil)
+        XCTAssertNil(detail.app)
+        XCTAssertEqual(detail.children.count, 1)
+        XCTAssertTrue(detail.children.first is NSHostingController<UpdateOverview>)
     }
 }
