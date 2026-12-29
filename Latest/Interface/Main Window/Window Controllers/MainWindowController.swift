@@ -41,7 +41,7 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
         return secondItem
     }()
     
-	let checkProgress = UpdateCheckProgressItem()
+	let refreshItem = RefreshToolbarItem()
 
     /// The button that triggers an reload/recheck for updates
     @IBOutlet weak var reloadTouchBarButton: NSButton!
@@ -183,20 +183,20 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
     // MARK: - Update Checker Progress Delegate
 	
 	func updateCheckerDidStartScanningForApps(_ updateChecker: UpdateCheckCoordinator) {
-		checkProgress.start()
+		refreshItem.start()
 		isRunningUpdateCheck = true
 	}
 
 	func updateChecker(_ updateChecker: UpdateCheckCoordinator, didStartCheckingApps numberOfApps: Int) {
-		checkProgress.setAppCount(numberOfApps)
+		refreshItem.setAppCount(numberOfApps)
 	}
 
 	func updateChecker(_ updateChecker: UpdateCheckCoordinator, didCheckApp: App) {
-		checkProgress.advance()
+		refreshItem.advance()
 	}
 
 	func updateCheckerDidFinishCheckingForUpdates(_ updateChecker: UpdateCheckCoordinator) {
-		checkProgress.stop()
+		refreshItem.stop()
 		isRunningUpdateCheck = false
 	}
 
@@ -225,7 +225,8 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 	/// Whether an update check is currently running
 	private var isRunningUpdateCheck: Bool = false {
 		didSet {
-			self.reloadTouchBarButton.isEnabled = !isRunningUpdateCheck
+			self.reloadTouchBarButton?.isEnabled = !isRunningUpdateCheck
+			listViewController.updateCheckStatus()
 			window?.toolbar?.validateVisibleItems()
 		}
 	}

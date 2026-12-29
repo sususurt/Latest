@@ -36,7 +36,7 @@ class ReleaseNotesTextViewController: NSViewController {
 		scrollView?.scrollerInsets = NSEdgeInsetsMake(-contentInset, -contentInset, -contentInset, -contentInset)
         
         self.view.layout()
-        scrollView?.documentView?.scroll(CGPoint(x: 0, y: -inset * 2))
+        scrollView?.documentView?.scroll(CGPoint(x: 0, y: -(inset + contentInset)))
     }
     
     // MARK: - Private Methods
@@ -77,6 +77,11 @@ class ReleaseNotesTextViewController: NSViewController {
 			}
         }
         
+        // HTML imports can start with empty paragraphs before the first heading.
+        let prefix = (string.string as NSString).rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted)
+        if prefix.location != NSNotFound, prefix.location > 0 {
+            string.deleteCharacters(in: NSRange(location: 0, length: prefix.location))
+        }
         return string
     }
     

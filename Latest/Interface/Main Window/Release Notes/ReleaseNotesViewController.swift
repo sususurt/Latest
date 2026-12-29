@@ -130,7 +130,7 @@ class ReleaseNotesViewController: NSViewController {
         let constraint = NSLayoutConstraint(item: self.appInfoContentView!, attribute: .top, relatedBy: .equal, toItem: self.view.window?.contentLayoutGuide, attribute: .top, multiplier: 1.0, constant: 0)
         constraint.isActive = true
 
-		self.setEmptyState()
+		self.clearSelection()
 	}
 	
     
@@ -154,7 +154,7 @@ class ReleaseNotesViewController: NSViewController {
      */
 	func display(releaseNotesFor app: App?) {
 		guard let app = app else {
-			self.setEmptyState()
+			self.clearSelection()
 			return
 		}
 		
@@ -209,7 +209,8 @@ class ReleaseNotesViewController: NSViewController {
 		}
 		
 		// Icon
-		IconCache.shared.icon(for: app) { (image) in
+		IconCache.shared.icon(for: app) { [weak self] image in
+			guard let self, self.app === app else { return }
 			self.appIconImageView.image = image
 		}
 		
@@ -232,25 +233,31 @@ class ReleaseNotesViewController: NSViewController {
         self.updateInsets()
     }
 	
-	private func setEmptyState() {
+	func clearSelection(hasApps: Bool = true) {
 		loadingTimer?.invalidate()
 		releaseNotesProvider.cancel()
 		self.app = nil
-		
+		self.appInfoBackgroundView.isHidden = true
+		// When the list is empty it already explains why there is nothing to select.
+		guard hasApps else {
+			removeContent()
+			return
+		}
+
 		// Prepare for empty state
 		let error = LatestError.custom(title: NSLocalizedString("NoAppSelectedTitle", comment: "Title of release notes empty state"),
 									   description: NSLocalizedString("NoAppSelectedDescription", comment: "Description of release notes empty state"))
 		self.show(error)
-
-		self.appInfoBackgroundView.isHidden = true
 	}
-        
+
+	private func removeContent() {
+		content?.controller?.view.removeFromSuperview()
+		content?.controller?.removeFromParent()
+		content = nil
+	}
+
 	private func loadContent(_ type: ReleaseNotesContent.ContentType) {
-        // Remove the old content
-        if let oldController = self.content?.controller {
-            oldController.view.removeFromSuperview()
-            oldController.removeFromParent()
-        }
+		removeContent()
             
         self.initializeContent(of: type)
         

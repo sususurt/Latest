@@ -78,11 +78,13 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		UpdateCheckCoordinator.shared.appProvider.addObserver(self) { newValue in
 			self.latestApps = newValue
 			self.queueSnapshot()
-			self.updateTitleAndBatch()
+			self.updateTitleAndBadge()
 		}
 		
 		NotificationCenter.default.addObserver(self, selector: #selector(queueSnapshot), name: .latestQueueChanged, object: nil)
         self.updatesLabel.isHidden = true
+		noUpdatesTitle = placeholderLabel.stringValue
+		placeholderLabel.font = .preferredFont(forTextStyle: .headline)
 		
 		if #available(macOS 26, *) {
 			self.topTableConstraint.constant = 0
@@ -95,7 +97,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
         super.viewWillAppear()
 		
 		// Setup title
-		self.updateTitleAndBatch()
+		self.updateTitleAndBadge()
 		
 		// Setup search field
         NSLayoutConstraint(item: self.searchField!, attribute: .top, relatedBy: .equal, toItem: self.view.window?.contentLayoutGuide, attribute: .top, multiplier: 1.0, constant: 1).isActive = true
@@ -114,7 +116,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     
 	func updateSnapshot() {
 		self.queueSnapshot()
-		self.updateTitleAndBatch()
+		self.updateTitleAndBadge()
 	}
 	
 	
@@ -296,7 +298,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 			
 			// Clear release notes
 			if let detailViewController = self.releaseNotesViewController {
-				detailViewController.display(releaseNotesFor: nil)
+				detailViewController.clearSelection(hasApps: !apps.isEmpty)
 			}
             
             return
@@ -434,22 +436,23 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 	
 	// MARK: - Interface Updating
     
-    /// Updates the UI depending on available updates (show empty states or update list)
-    private func updatePlaceholderVisibility() {
-		// Only show placeholder if there are no apps and also no active search (which might produce an empty list)
-		let showPlaceholder = self.apps.isEmpty && self.snapshot.filterQuery == nil
-		
-        if showPlaceholder && self.placeholderLabel.isHidden {
-            self.tableView.isHidden = true
-            self.placeholderLabel.isHidden = false
-        } else if !showPlaceholder && !self.placeholderLabel.isHidden {
-            self.tableView.isHidden = false
-            self.placeholderLabel.isHidden = true
-        }
-    }
-    
+	private var noUpdatesTitle = ""
+
+	func updateCheckStatus() {
+		updatePlaceholderVisibility()
+		updateTitleAndBadge()
+	}
+
+	private func updatePlaceholderVisibility() {
+		let empty = apps.isEmpty
+		tableView.isHidden = empty
+		placeholderLabel.isHidden = !empty || UpdateCheckCoordinator.shared.isChecking
+		placeholderLabel.stringValue = snapshot.filterQuery == nil
+			? noUpdatesTitle : enhancedText("No Matching Apps", "没有匹配的应用")
+	}
+
     /// Updates the title in the toolbar ("No / n updates available") and the badge of the app icon
-    private func updateTitleAndBatch() {
+    private func updateTitleAndBadge() {
 		let showExternalUpdates = AppListSettings.shared.includeAppsWithLimitedSupport
 		let count = UpdateCheckCoordinator.shared.appProvider.countOfAvailableUpdates(where: { showExternalUpdates || $0.usesBuiltInUpdater || $0.source == .appStore })
 		let statusText: String
@@ -461,7 +464,7 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		statusText = String.localizedStringWithFormat(format, count)
         
 		self.scrubber?.reloadData()
-		self.view.window?.subtitle = statusText
+		self.view.window?.subtitle = UpdateCheckCoordinator.shared.isChecking ? RefreshToolbarItem.checkingLabel : statusText
 	}
 	
 	private func ensureSelection() {

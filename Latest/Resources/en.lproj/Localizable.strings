@@ -149,7 +149,7 @@
 "CheckForUpdatesToolbarItemToolTip" = "Check for Updates";
 
 /* Tool tip of a toolbar button that performs updates for all apps with update available */
-"UpdateAllToolbarItemToolTip" = "Update all Apps";
+"UpdateAllToolbarItemToolTip" = "Update All Apps";
 
 /* Shown when the update helper is not installed. */
 "InstallHelperNotFoundErrorDescription" = "To install App Store updates within Latest, a helper must be installed. If you don't want to install the helper, you can update apps via the App Store manually.";

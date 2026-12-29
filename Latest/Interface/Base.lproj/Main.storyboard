@@ -682,14 +682,12 @@
                                                             </subviews>
                                                             <constraints>
                                                                 <constraint firstItem="aYW-KW-d10" firstAttribute="leading" secondItem="c4D-Nt-dk9" secondAttribute="leading" constant="10" id="0Mk-1x-5cn"/>
-                                                                <constraint firstItem="5eq-hm-UOt" firstAttribute="leading" secondItem="K1m-1T-h1l" secondAttribute="trailing" constant="10" id="4lZ-9N-Gul"/>
-                                                                <constraint firstItem="hnT-Rb-bdR" firstAttribute="centerY" secondItem="Oqi-sq-lFG" secondAttribute="centerY" priority="250" id="H8e-qg-fK6"/>
-                                                                <constraint firstAttribute="trailing" secondItem="aYW-KW-d10" secondAttribute="trailing" id="Hii-Pa-KcE"/>
+                                                                <constraint firstItem="aYW-KW-d10" firstAttribute="trailing" secondItem="xEj-uF-Wqu" secondAttribute="leading" constant="-10" id="Hii-Pa-KcE"/>
                                                                 <constraint firstItem="aYW-KW-d10" firstAttribute="centerY" secondItem="c4D-Nt-dk9" secondAttribute="centerY" id="XgV-bZ-9fY"/>
-                                                                <constraint firstItem="5eq-hm-UOt" firstAttribute="top" secondItem="c4D-Nt-dk9" secondAttribute="top" constant="4" id="fJw-3i-cUW"/>
+                                                                <constraint firstItem="xEj-uF-Wqu" firstAttribute="centerY" secondItem="c4D-Nt-dk9" secondAttribute="centerY" id="fJw-3i-cUW"/>
                                                                 <constraint firstAttribute="bottom" secondItem="aYW-KW-d10" secondAttribute="bottom" constant="5" id="gAG-7i-hvV"/>
                                                                 <constraint firstItem="aYW-KW-d10" firstAttribute="top" secondItem="c4D-Nt-dk9" secondAttribute="top" constant="5" id="tpr-ij-0gd"/>
-                                                                <constraint firstAttribute="trailing" secondItem="xEj-uF-Wqu" secondAttribute="trailing" id="yHR-oP-E6l"/>
+                                                                <constraint firstAttribute="trailing" secondItem="xEj-uF-Wqu" secondAttribute="trailing" constant="10" id="yHR-oP-E6l"/>
                                                             </constraints>
                                                             <connections>
                                                                 <outlet property="contentStackView" destination="aYW-KW-d10" id="wRK-n6-BjA"/>
@@ -1376,7 +1374,7 @@
                                                         <subviews>
                                                             <textField focusRingType="none" verticalHuggingPriority="1000" horizontalCompressionResistancePriority="250" translatesAutoresizingMaskIntoConstraints="NO" id="yvA-0o-wsV">
                                                                 <rect key="frame" x="-2" y="0.0" width="319" height="30"/>
-                                                                <textFieldCell key="cell" selectable="YES" title="Enable a helper program to update App Store apps within Latest." id="lWS-Xp-ESz">
+                                                                <textFieldCell key="cell" selectable="YES" title="Scheduled checks and notifications" id="lWS-Xp-ESz">
                                                                     <font key="font" usesAppearanceFont="YES"/>
                                                                     <color key="textColor" name="labelColor" catalog="System" colorSpace="catalog"/>
                                                                     <color key="backgroundColor" name="textBackgroundColor" catalog="System" colorSpace="catalog"/>
@@ -1384,12 +1382,12 @@
                                                             </textField>
                                                             <button verticalHuggingPriority="750" translatesAutoresizingMaskIntoConstraints="NO" id="rzH-he-Kpq">
                                                                 <rect key="frame" x="335" y="0.0" width="65" height="30"/>
-                                                                <buttonCell key="cell" type="push" title="Enable" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="04d-8o-Qmi">
+                                                                <buttonCell key="cell" type="push" title="Automation…" bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="04d-8o-Qmi">
                                                                     <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
                                                                     <font key="font" metaFont="system"/>
                                                                 </buttonCell>
                                                                 <connections>
-                                                                    <action selector="registerInstallHelper:" target="JNL-bS-gzr" id="Gsb-WK-toe"/>
+                                                                    <action selector="showAutomation:" target="JNL-bS-gzr" id="Gsb-WK-toe"/>
                                                                 </connections>
                                                             </button>
                                                         </subviews>
@@ -1442,7 +1440,8 @@
                     <connections>
                         <outlet property="animatingBottomConstraint" destination="WC9-FJ-gfc" id="YNK-13-WgZ"/>
                         <outlet property="animatingTrailingConstraint" destination="unh-aR-t5g" id="aXT-Rg-kTg"/>
-                        <outlet property="installHelperOptInView" destination="C1g-4B-NJR" id="sQ3-DK-w7s"/>
+                        <outlet property="automationLabel" destination="yvA-0o-wsV" id="sQ3-DK-w7s"/>
+                        <outlet property="automationButton" destination="rzH-he-Kpq" id="pCa-Ak-Lws"/>
                     </connections>
                 </viewController>
                 <customObject id="P9G-Ah-AWe" userLabel="First Responder" customClass="NSResponder" sceneMemberID="firstResponder"/>

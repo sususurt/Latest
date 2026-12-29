@@ -12,7 +12,8 @@ import AppKit
 class GeneralSettingsViewController: SettingsTabItemViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		updateInstallHelperBannerVisibility()
+		automationLabel.stringValue = enhancedText("Scheduled checks and notifications", "定时检查与通知")
+		automationButton.title = enhancedText("Automation…", "自动化…")
 	}
 	
 	// MARK: - Check Includes
@@ -38,24 +39,12 @@ class GeneralSettingsViewController: SettingsTabItemViewController {
 	}
 	
 	
-	// MARK: - Install Helper
-	
-	@IBOutlet weak var installHelperOptInView: NSView!
+	// MARK: - Automation
 
-	private func updateInstallHelperBannerVisibility() {
-		do {
-			try InstallHelper.verifyAvailability()
-			installHelperOptInView.isHidden = true
-		} catch {
-			installHelperOptInView.isHidden = false
-		}
-	}
-	
-	@IBAction func registerInstallHelper(_ sender: Any) {
-		AppStoreUpdateSettings.alwaysPerformManualUpdates.active = false
-		try? InstallHelper.installHelper()
-		
-		updateInstallHelperBannerVisibility()
-	}
+	@IBOutlet private weak var automationLabel: NSTextField!
+	@IBOutlet private weak var automationButton: NSButton!
 
+	@IBAction func showAutomation(_ sender: Any) {
+		Automation.shared.showSettings()
+	}
 }

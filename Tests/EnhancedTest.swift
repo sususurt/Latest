@@ -155,40 +155,75 @@ extension EnhancedTest {
 
 extension EnhancedTest {
     @MainActor
-    func testToolbarSeparatesStatusFromActionsAcrossRepeatedChecks() throws {
+    func testRefreshShowsProgressInPlaceAcrossRepeatedChecks() throws {
         let controller = MainWindowController(window: nil)
         let toolbar = NSToolbar(identifier: "EnhancedTest")
         let items = controller.toolbarDefaultItemIdentifiers(toolbar).compactMap {
             controller.toolbar(toolbar, itemForItemIdentifier: $0, willBeInsertedIntoToolbar: true)
         }
-        XCTAssertEqual(items.count, 3)
-        let status = try XCTUnwrap(items.first as? UpdateCheckProgressItem)
-        let indicator = try XCTUnwrap(status.view as? NSProgressIndicator)
-        XCTAssertFalse(status.isBordered)
-        XCTAssertNil(status.action)
-        XCTAssertFalse(status.label.isEmpty)
+        XCTAssertEqual(items.count, 2)
         XCTAssertEqual(items.compactMap(\.action), [
             #selector(MainWindowController.reload(_:)), #selector(MainWindowController.updateAll(_:))
         ])
-
-        func hidden() -> Bool {
-            if #available(macOS 15.0, *) { return status.isHidden }
-            return indicator.isHidden
-        }
-
-        XCTAssertTrue(hidden())
+        let refresh = try XCTUnwrap(items.first as? RefreshToolbarItem)
+        let button = try XCTUnwrap(refresh.view as? NSButton)
+        let indicator = try XCTUnwrap(button.subviews.compactMap { $0 as? NSProgressIndicator }.first)
+        let size = button.fittingSize
+        XCTAssertNotNil(button.image)
+        XCTAssertGreaterThan(size.width, 16)
+        XCTAssertTrue(indicator.isHidden)
         for count in [3, 0, 1] {
-            status.start()
-            XCTAssertFalse(hidden())
+            refresh.start()
+            XCTAssertFalse(button.isEnabled)
+            XCTAssertEqual(button.imagePosition, .noImage)
+            XCTAssertEqual(button.fittingSize, size)
+            XCTAssertEqual(button.accessibilityLabel(), RefreshToolbarItem.checkingLabel)
+            XCTAssertFalse(indicator.isHidden)
             XCTAssertTrue(indicator.isIndeterminate)
-            status.setAppCount(count)
-            XCTAssertFalse(indicator.isIndeterminate)
-            XCTAssertEqual(indicator.doubleValue, 0)
-            XCTAssertEqual(indicator.maxValue, Double(max(1, count)))
-            for _ in 0..<count { status.advance() }
-            XCTAssertEqual(indicator.doubleValue, Double(count))
-            status.stop()
-            XCTAssertTrue(hidden())
+            refresh.setAppCount(count)
+            XCTAssertEqual(indicator.isIndeterminate, count == 0)
+            if count > 0 {
+                XCTAssertEqual(indicator.doubleValue, 0)
+                XCTAssertEqual(indicator.maxValue, Double(count))
+                for _ in 0..<count { refresh.advance() }
+                XCTAssertEqual(indicator.doubleValue, Double(count))
+            }
+            refresh.stop()
+            XCTAssertTrue(indicator.isHidden)
+            XCTAssertEqual(button.imagePosition, .imageOnly)
+            XCTAssertTrue(button.isEnabled)
+            XCTAssertEqual(button.accessibilityLabel(), refresh.label)
+            XCTAssertTrue(refresh.view === button)
         }
+    }
+
+    @MainActor
+    func testSearchEmptyStateClearsSelectionPromptAndResets() throws {
+        let storyboard = NSStoryboard(name: "Main", bundle: .main)
+        let controller = try XCTUnwrap(storyboard.instantiateInitialController() as? MainWindowController)
+        let list = controller.listViewController
+        _ = list.view
+        let detail = controller.releaseNotesViewController
+        _ = detail.view
+        list.snapshot = AppListSnapshot(withApps: [], filterQuery: "missing")
+        list.selectApp(at: nil)
+        XCTAssertFalse(list.placeholderLabel.isHidden)
+        XCTAssertEqual(list.placeholderLabel.stringValue, enhancedText("No Matching Apps", "没有匹配的应用"))
+        XCTAssertTrue(detail.children.isEmpty)
+        list.snapshot = AppListSnapshot(withApps: [candidate()], filterQuery: nil)
+        list.selectApp(at: nil)
+        XCTAssertTrue(list.placeholderLabel.isHidden)
+        XCTAssertFalse(list.tableView.isHidden)
+        XCTAssertFalse(detail.children.isEmpty)
+    }
+
+    @MainActor
+    func testReleaseNotesTrimLeadingBlankLinesAndKeepLinks() throws {
+        let controller = try XCTUnwrap(ReleaseNotesTextViewController.fromStoryboard())
+        _ = controller.view
+        let link = try XCTUnwrap(URL(string: "https://example.org"))
+        controller.set(NSAttributedString(string: "\n \nRelease notes", attributes: [.link: link]))
+        XCTAssertEqual(controller.textView.string, "Release notes")
+        XCTAssertEqual(controller.textView.textStorage?.attribute(.link, at: 0, effectiveRange: nil) as? URL, link)
     }
 }

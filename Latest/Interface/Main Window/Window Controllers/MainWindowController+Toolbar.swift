@@ -13,9 +13,7 @@ extension MainWindowController: NSToolbarDelegate {
 	// MARK: - Toolbar Delegate
 	
 	func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-		// Keep the status and adjacent actions on the sidebar side of the separator.
-		[.flexibleSpace, .progressIndicatorItem, .checkForUpdatesActionItem,
-		 .updateAllActionItem, .sidebarTrackingSeparator]
+		[.flexibleSpace, .checkForUpdatesActionItem, .updateAllActionItem, .sidebarTrackingSeparator]
 	}
 	
 	func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -23,79 +21,87 @@ extension MainWindowController: NSToolbarDelegate {
 	}
 	
 	func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-		if itemIdentifier == .progressIndicatorItem { return checkProgress }
-
-		let item = NSToolbarItem(itemIdentifier: itemIdentifier)
 		switch itemIdentifier {
 		case .checkForUpdatesActionItem:
-			item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
-			item.toolTip = NSLocalizedString("CheckForUpdatesToolbarItemToolTip", comment: "Tool tip of a toolbar button that checks for updates")
-			item.action = #selector(reload(_:))
+			return refreshItem
 		case .updateAllActionItem:
+			let item = NSToolbarItem(itemIdentifier: itemIdentifier)
 			item.image = NSImage(named: "custom.arrow.down.square.stack")
-			item.toolTip = NSLocalizedString("UpdateAllToolbarItemToolTip", comment: "Tool tip of a toolbar button that performs updates for all apps with update available")
+			item.label = NSLocalizedString("UpdateAllToolbarItemToolTip", comment: "Update all available apps")
+			item.toolTip = item.label
 			item.action = #selector(updateAll(_:))
+			return item
 		default:
 			return nil
 		}
-		
-		item.label = item.toolTip ?? ""
-		return item
 	}
-	
 }
 
-/// The status indicator sits outside the native glass group for the two actions.
-final class UpdateCheckProgressItem: NSToolbarItem {
+/// Keep one button in the responder chain throughout the check, including in toolbar overflow.
+final class RefreshToolbarItem: NSToolbarItem {
+	private let button = NSButton()
 	private let indicator = NSProgressIndicator()
+	static var checkingLabel: String { enhancedText("Checking for updates…", "正在检查更新…") }
 
 	init() {
-		super.init(itemIdentifier: .progressIndicatorItem)
-		label = enhancedText("Checking for updates", "正在检查更新")
-		indicator.setAccessibilityLabel(label)
-		indicator.controlSize = .small
-		indicator.style = .spinning
-		indicator.sizeToFit()
-		view = indicator
-		isBordered = false
-		visibilityPriority = .low
-		setVisible(false)
-	}
+		super.init(itemIdentifier: .checkForUpdatesActionItem)
+		label = NSLocalizedString("CheckForUpdatesToolbarItemToolTip", comment: "Check for updates")
+		button.bezelStyle = .toolbar
+		button.title = ""
+		button.imagePosition = .imageOnly
+		button.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
+		button.sizeToFit()
+		// Preserve the idle button width when the spinner replaces the symbol.
+		button.widthAnchor.constraint(equalToConstant: button.frame.width).isActive = true
+		view = button
+		action = #selector(MainWindowController.reload(_:))
+		isBordered = true
 
-	private func setVisible(_ visible: Bool) {
-		if #available(macOS 15.0, *) {
-			isHidden = !visible
-		} else {
-			indicator.isHidden = !visible
-		}
+		indicator.style = .spinning
+		indicator.controlSize = .small
+		indicator.translatesAutoresizingMaskIntoConstraints = false
+		button.addSubview(indicator)
+		NSLayoutConstraint.activate([
+			indicator.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+			indicator.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+		])
+		stop()
 	}
 
 	func start() {
+		isEnabled = false
+		button.imagePosition = .noImage
+		toolTip = Self.checkingLabel
+		button.setAccessibilityLabel(Self.checkingLabel)
 		indicator.isIndeterminate = true
-		setVisible(true)
+		indicator.isHidden = false
 		indicator.startAnimation(nil)
 	}
 
 	func setAppCount(_ count: Int) {
-		indicator.isIndeterminate = false
+		guard count > 0 else { return }
 		indicator.doubleValue = 0
-		indicator.maxValue = Double(max(1, count))
+		indicator.maxValue = Double(count)
+		indicator.isIndeterminate = false
 	}
 
 	func advance() {
 		indicator.increment(by: 1)
+		button.setAccessibilityValue((indicator.doubleValue / indicator.maxValue).formatted(.percent))
 	}
 
 	func stop() {
 		indicator.stopAnimation(nil)
-		setVisible(false)
+		indicator.isHidden = true
+		button.imagePosition = .imageOnly
+		button.setAccessibilityValue(nil)
+		button.setAccessibilityLabel(label)
+		toolTip = label
+		isEnabled = true
 	}
 }
 
 private extension NSToolbarItem.Identifier {
-	/// The item showing the progress indicator.
-	static let progressIndicatorItem = NSToolbarItem.Identifier("latest.reloadProgressIndicatorItem")
-
 	/// Action for checking for updates
 	static let checkForUpdatesActionItem = NSToolbarItem.Identifier("latest.checkForUpdatesActionItem")
 	
