@@ -34,6 +34,8 @@ xcodebuild -project Latest.xcodeproj -scheme Latest -configuration Debug -destin
 xcodebuild -project Latest.xcodeproj -scheme Latest -configuration Release -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
 ```
 
+Xcode generates the app's Info.plist input from the tracked template before processing and signing it. In a full checkout the build number is the commit count at HEAD. For shallow clones, source archives or a CI build number, pass a positive integer such as `CURRENT_PROJECT_VERSION=1500` to xcodebuild. To verify incremental builds, build Release with and without the override in the same directory. Compare `CFBundleVersion` in both `Latest.app/Contents/Info.plist` and `Latest.app.dSYM/Contents/Info.plist` with the override or `git rev-list --count HEAD` on each run.
+
 A completed build is not a notarized release. For distribution use an appropriate development or distribution identity for the app and embedded code. A local ad hoc Release build may fail to load Sparkle under library validation. The local installation on the test Mac uses an app-only library validation exception and retains the other hardened runtime protections. No system security settings are changed.
 
 Smoke-test a launch, a refresh, filtering, selection changes while notes load and reopening the automation panel. Use fixtures for installer tests. Do not run a live bulk upgrade as a smoke test.

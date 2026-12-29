@@ -874,10 +874,10 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 50290E801E53EB6A00133E3D /* Build configuration list for PBXNativeTarget "Latest" */;
 			buildPhases = (
+				50EAB06122B51AA200685775 /* Generate Versioned Info.plist */,
 				50290E6D1E53EB6A00133E3D /* Sources */,
 				50290E6E1E53EB6A00133E3D /* Frameworks */,
 				50290E6F1E53EB6A00133E3D /* Resources */,
-				50EAB06122B51AA200685775 /* Update Build Number */,
 				505062062F0DA89A00998F84 /* CopyFiles */,
 			);
 			buildRules = (
@@ -1052,7 +1052,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		50EAB06122B51AA200685775 /* Update Build Number */ = {
+		50EAB06122B51AA200685775 /* Generate Versioned Info.plist */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -1061,15 +1061,18 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(SRCROOT)/Latest/Resources/Info.plist",
+				"$(SRCROOT)/Scripts/generate-info-plist.sh",
 			);
-			name = "Update Build Number";
+			name = "Generate Versioned Info.plist";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Latest-Info.plist",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/bash\n\ngit=$(sh /etc/profile; which git)\nnumber_of_commits=$(\"$git\" rev-list HEAD --count)\n\ntarget_plist=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\ndsym_plist=\"$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME/Contents/Info.plist\"\n\nfor plist in \"$target_plist\" \"$dsym_plist\"; do\nif [ -f \"$plist\" ]; then\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $number_of_commits\" \"$plist\"\nfi\ndone\n";
+			shellScript = "/bin/sh \"$SCRIPT_INPUT_FILE_1\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -1499,7 +1502,7 @@
 					/System/Library/PrivateFrameworks,
 					"$(PROJECT_DIR)/Frameworks",
 				);
-				INFOPLIST_FILE = "$(SRCROOT)/Latest/Resources/Info.plist";
+				INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/Latest-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -1532,7 +1535,7 @@
 					/System/Library/PrivateFrameworks,
 					"$(PROJECT_DIR)/Frameworks",
 				);
-				INFOPLIST_FILE = "$(SRCROOT)/Latest/Resources/Info.plist";
+				INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/Latest-Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
