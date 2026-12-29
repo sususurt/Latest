@@ -270,6 +270,7 @@ extension EnhancedTest {
             let style = view.textStorage?.attribute(.paragraphStyle, at: nested.location,
                                                      effectiveRange: nil) as? NSParagraphStyle
             XCTAssertEqual(style?.textLists.count, 2)
+            XCTAssertGreaterThanOrEqual(style?.paragraphSpacing ?? 0, 6)
             if #available(macOS 26, *) {
                 XCTAssertEqual(view.textContentStorage?.includesTextListMarkers, true)
             }
@@ -333,6 +334,19 @@ extension EnhancedTest {
         XCTAssertEqual(OverviewSnapshot(list: failed, checking: false).state, .attention)
         let empty = AppListSnapshot(withApps: [], filterQuery: nil)
         XCTAssertEqual(OverviewSnapshot(list: empty, checking: false).state, .empty)
+    }
+
+    @MainActor
+    func testListMenuKeepsBothSortOrdersAndVisibilityToggles() {
+        let controller = MainWindowController(window: nil)
+        let menu = controller.listOptionsMenu
+        for _ in 0..<2 {
+            controller.menuNeedsUpdate(menu)
+            let sorts = menu.items.compactMap { $0.representedObject as? AppListSettings.SortOptions }
+            XCTAssertEqual(sorts, [.updateDate, .name])
+            XCTAssertEqual(menu.items.filter { $0.action == #selector(controller.toggleShowInstalledUpdates(_:)) }.count, 1)
+            XCTAssertEqual(menu.items.filter { $0.action == #selector(controller.toggleShowIgnoredUpdates(_:)) }.count, 1)
+        }
     }
 
     @MainActor

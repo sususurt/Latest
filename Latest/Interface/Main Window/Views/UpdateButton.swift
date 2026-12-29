@@ -74,7 +74,7 @@ class UpdateButton: NSButton {
 	}
 	
 	/// The background color for this button. Animatable.
-	@objc dynamic var backgroundColor: NSColor = #colorLiteral(red: 0.9488552213, green: 0.9487094283, blue: 0.9693081975, alpha: 1) {
+	@objc dynamic var backgroundColor: NSColor = .quaternaryLabelColor {
 		didSet {
 			self.needsDisplay = true
 		}

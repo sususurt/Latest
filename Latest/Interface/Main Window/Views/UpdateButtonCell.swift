@@ -78,7 +78,7 @@ class UpdateButtonCell: NSButtonCell {
 		super.highlight(flag, withFrame: cellFrame, in: controlView)
 		
 		// On mouseDown, make the background slightly darker
-		self.view.animator().backgroundColor = (flag ? #colorLiteral(red: 0.7995074391, green: 0.8113409281, blue: 0.8403512836, alpha: 1) : #colorLiteral(red: 0.9488552213, green: 0.9487094283, blue: 0.9693081975, alpha: 1))
+		self.view.animator().backgroundColor = flag ? .tertiaryLabelColor : .quaternaryLabelColor
 	}
 	
 	
@@ -104,7 +104,8 @@ class UpdateButtonCell: NSButtonCell {
 		let range = NSMakeRange(0, string.length)
 		
 		// Adjust the styling of the button
-		string.addAttribute(.foregroundColor, value: Self.tintColor, range: range)
+		let color: NSColor = view.app?.updateAvailable == true ? .white : .labelColor
+		string.addAttribute(.foregroundColor, value: color, range: range)
 		string.addAttribute(.font, value: NSFont.systemFont(ofSize: self.font!.pointSize - 1, weight: .medium), range: range)
 		
 		// Slightly shift frame to account for adjusted font size
@@ -126,7 +127,11 @@ class UpdateButtonCell: NSButtonCell {
 		let radius = frame.height / 2.0
 		let path = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
 		
-		self.view.backgroundColor.setFill()
+		if view.app?.updateAvailable == true {
+			Self.tintColor.withAlphaComponent(isHighlighted ? 0.75 : 1).setFill()
+		} else {
+			view.backgroundColor.setFill()
+		}
 		path.fill()
 	}
 	

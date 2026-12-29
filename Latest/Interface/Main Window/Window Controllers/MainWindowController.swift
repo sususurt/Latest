@@ -74,7 +74,17 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
 			sidebar.minimumThickness = 300
 			sidebar.maximumThickness = 460
 			sidebar.preferredThicknessFraction = 0.36
-			splitViewController.splitView.autosaveName = "EnhancedSplitView"
+			// Give the overview room on first launch, then honor user resizing.
+			let frameName = "LatestOverviewWindow"
+			if let window, !window.setFrameUsingName(frameName) {
+				let screen = window.screen?.visibleFrame.size ?? NSSize(width: 960, height: 600)
+				window.setContentSize(NSSize(width: min(960, screen.width * 0.9),
+											 height: min(600, screen.height * 0.88)))
+				window.center()
+				splitViewController.splitView.setPosition(window.frame.width * 0.36, ofDividerAt: 0)
+			}
+			window?.setFrameAutosaveName(frameName)
+			splitViewController.splitView.autosaveName = "LatestOverviewSplitView"
 			
             let detailItem = splitViewController.splitViewItems[1]
             detailItem.collapseBehavior = .preferResizingSplitViewWithFixedSiblings
@@ -175,7 +185,13 @@ class MainWindowController: NSWindowController, NSMenuItemValidation, NSMenuDele
     func menuNeedsUpdate(_ menu: NSMenu) {
 		if menu === listOptionsMenu {
 			menu.removeAllItems()
-			menu.items = sortByMenuItems
+			let heading = enhancedText("Sort By", "排序方式")
+			if #available(macOS 14, *) {
+				menu.addItem(.sectionHeader(title: heading))
+			} else {
+				menu.addItem(withTitle: heading, action: nil, keyEquivalent: "")
+			}
+			sortByMenuItems.forEach { menu.addItem($0) }
 			menu.addItem(.separator())
 			menu.addItem(withTitle: enhancedText("Show Installed Apps", "显示已安装的应用"),
 						 action: #selector(toggleShowInstalledUpdates(_:)), keyEquivalent: "")

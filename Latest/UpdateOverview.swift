@@ -3,7 +3,7 @@ import SwiftUI
 /// Uses the same visible apps and ordering rules as the sidebar.
 /// Results for a filtered list must never stand in for the full check.
 struct OverviewSnapshot {
-    enum State: Equatable { case checking, available, attention, current, empty, search }
+    enum State: Hashable { case checking, available, attention, current, empty, search }
     let state: State
     let items: [App]
 
@@ -68,11 +68,12 @@ struct UpdateOverview: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let compact = proxy.size.height < 430
             ScrollView {
-                VStack(spacing: 24) {
-                    VStack(spacing: 8) {
+                VStack(spacing: compact ? 15 : 24) {
+                    VStack(spacing: compact ? 5 : 8) {
                         Image(systemName: headline.symbol)
-                            .font(.system(size: 48, weight: .medium))
+                            .font(.system(size: compact ? 35 : 48, weight: .medium))
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(headline.color)
                             .accessibilityHidden(true)
@@ -122,9 +123,10 @@ struct UpdateOverview: View {
                     }
                 }
                 .frame(maxWidth: 460)
-                .padding(.horizontal, 28).padding(.vertical, 22)
+                .padding(.horizontal, 28).padding(.vertical, compact ? 12 : 22)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
+            .id(snapshot.state)
         }
     }
 }

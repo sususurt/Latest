@@ -86,6 +86,15 @@ class ReleaseNotesTextViewController: NSViewController {
 			}
         }
         
+        // Preserve WebKit’s tab stops and hanging indents while separating adjacent items.
+        attributedString.enumerateAttribute(.paragraphStyle, in: textRange) { value, range, _ in
+            guard let style = value as? NSParagraphStyle, !style.textLists.isEmpty,
+                  let list = style.mutableCopy() as? NSMutableParagraphStyle else { return }
+            list.paragraphSpacing = max(6, style.paragraphSpacing)
+            list.lineSpacing = max(1, style.lineSpacing)
+            string.addAttribute(.paragraphStyle, value: list, range: range)
+        }
+
         // Trim blank lines only. Tabs on the first content line align list markers.
         let text = string.string as NSString
         let first = text.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted)
