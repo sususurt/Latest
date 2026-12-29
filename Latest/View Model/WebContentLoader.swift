@@ -31,17 +31,25 @@ class WebContentLoader: NSObject {
 	private lazy var webView: WKWebView = {
 		let config = WKWebViewConfiguration()
 		let source = """
-			let observer = new MutationObserver(function() {
-				window.webkit.messageHandlers.updateHandler.postMessage("contentsUpdated");
-			});
-			observer.observe(document, { childList: true, subtree: true });
+			(() => {
+				let pending = false;
+				const observer = new MutationObserver(() => {
+					if (pending) return;
+					pending = true;
+					setTimeout(() => {
+						pending = false;
+						window.webkit.messageHandlers.updateHandler.postMessage("contentsUpdated");
+					}, 100);
+				});
+				observer.observe(document, { childList: true, characterData: true, subtree: true });
+			})();
 		"""
 
 		let script = WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
 		config.userContentController.addUserScript(script)
 		config.userContentController.add(self, name: "updateHandler")
 
-		let webView = WKWebView(frame: .zero, configuration: config)
+		let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 960, height: 760), configuration: config)
 		webView.navigationDelegate = self
 		if #available(macOS 14.0, *) {
 			webView.configuration.preferences.inactiveSchedulingPolicy = .none
@@ -62,9 +70,13 @@ class WebContentLoader: NSObject {
 		// Scripts have already run. Avoid loading them or embedded players again during import.
 		let snapshot = """
 			(() => {
-				const root = document.documentElement.cloneNode(true);
-				root.querySelectorAll("script, video, audio, iframe").forEach(node => node.remove());
-				return [root.outerHTML, document.body.innerText];
+				const main = document.querySelector("main, [role=main]");
+				const section = main && main.innerText.trim() ? main : document.body;
+				const root = section.cloneNode(true);
+				root.querySelectorAll("script, video, audio, iframe, link, style, source, picture, img, svg, noscript")
+					.forEach(node => node.remove());
+				root.querySelectorAll("[style]").forEach(node => node.removeAttribute("style"));
+				return [root.outerHTML, section.innerText];
 			})()
 		"""
 		webView.evaluateJavaScript(snapshot) { [weak self] value, error in

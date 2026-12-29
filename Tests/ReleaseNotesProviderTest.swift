@@ -81,3 +81,29 @@ final class ReleaseNotesProviderTest: XCTestCase {
 		provider.cancel()
 	}
 }
+
+extension ReleaseNotesProviderTest {
+    func testReopeningDoesNotFreezeTheFirstWebSnapshot() {
+        let html = """
+            <body><nav>Site links</nav><main>Initial</main><footer>Footer</footer>
+            <script>setTimeout(() => document.querySelector('main').firstChild.data = 'Rendered release', 650)</script>
+            """
+        let url = URL(string: "data:text/html;base64," + Data(html.utf8).base64EncodedString())!
+        let example = app(with: .url(url: url))
+        let loaded = expectation(description: "Reopened page can still receive a text-node mutation")
+        var reopened = false
+        provider.releaseNotes(for: example) { [self] result in
+            guard !reopened else { return }
+            reopened = true
+            provider.releaseNotes(for: example) { result in
+                guard case .success(let text) = result, text.string.contains("Rendered release") else { return }
+                XCTAssertFalse(text.string.contains("Site links"))
+                XCTAssertFalse(text.string.contains("Footer"))
+                loaded.fulfill()
+                self.provider.cancel()
+            }
+        }
+        wait(for: [loaded], timeout: 15)
+        provider.cancel()
+    }
+}

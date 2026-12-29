@@ -114,7 +114,7 @@ extension App {
 extension App.Update {
 	
 	/// Provides several types of release notes.
-	enum ReleaseNotes {
+	enum ReleaseNotes: Equatable {
 		
 		/// The url from which release notes can be fetched.
 		case url(url: URL)

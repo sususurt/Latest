@@ -15,7 +15,17 @@ class ReleaseNotesProvider {
 
 	typealias ReleaseNotes = Result<NSAttributedString, Error>
 
-	private let cache = NSCache<App, NSAttributedString>()
+	private final class CachedNotes {
+        let source: App.Update.ReleaseNotes
+        let text: NSAttributedString
+
+        init(source: App.Update.ReleaseNotes, text: NSAttributedString) {
+            self.source = source
+            self.text = text
+        }
+    }
+
+    private let cache = NSCache<App, CachedNotes>()
 	private var webContentLoader: WebContentLoader?
 	private var requestID = UUID()
 
@@ -33,16 +43,21 @@ class ReleaseNotesProvider {
 	func releaseNotes(for app: App, with completion: @escaping (ReleaseNotes) -> Void) {
 		cancel()
 
-		if let releaseNotes = cache.object(forKey: app) {
-			completion(.success(releaseNotes))
-			return
-		}
+		// The first frame of a web page can be only a navigation shell.
+        // WebKit manages HTTP caching. Always render the current document again.
+        if let cached = cache.object(forKey: app), cached.source == app.releaseNotes {
+            completion(.success(cached.text))
+            return
+        }
 
 		let finish: (ReleaseNotes) -> Void = { [weak self, requestID] result in
 			guard let self, self.requestID == requestID else { return }
-			if case .success(let text) = result {
-				self.cache.setObject(text, forKey: app)
-			}
+			if case .success(let text) = result, let source = app.releaseNotes {
+                switch source {
+                case .url: break
+                case .html, .encoded: self.cache.setObject(CachedNotes(source: source, text: text), forKey: app)
+                }
+            }
 			completion(result)
 		}
 
