@@ -15,7 +15,7 @@ import Foundation
  Also, if the two versions are the same, or the strings are not parsable, the build numbers get compared.
  This class is very much work in progress and needs some deep thoughts on edge cases and a more clever implementation
  */
-struct Version : Hashable, Comparable {
+struct Version : Comparable {
 	
 	/// The version number itself
 	let versionNumber : String?
@@ -47,17 +47,6 @@ struct Version : Hashable, Comparable {
 	}
 	
 	
-	// MARK: - Hashing
-	
-	func hash(into hasher: inout Hasher) {
-		hasher.combine(versionNumber)
-		hasher.combine(buildNumber)
-	}
-	
-	
-	// MARK: - Private
-	
-	/// An enum describing the result of an comparison.
 	private enum CheckingResult {
 		case older, newer, equal, undefined
 	}
@@ -68,7 +57,7 @@ struct Version : Hashable, Comparable {
 		var v2 : String?
 		
 		// Only allow build number checks if build- and version number actually differ
-		let allowBuildNumberCheck = lhs.buildNumber != lhs.versionNumber
+		let allowBuildNumberCheck = lhs.buildNumber != lhs.versionNumber && rhs.buildNumber != rhs.versionNumber
 		if allowBuildNumberCheck, let b1 = lhs.buildNumber, let b2 = rhs.buildNumber {
 			v1 = b1
 			v2 = b2
@@ -77,7 +66,10 @@ struct Version : Hashable, Comparable {
 			v2 = rhs.versionNumber
 		}
 		
-		guard let c1 = v1?.components(), let c2 = v2?.components() else {
+		// Metadata following + is not part of SemVer precedence.
+		if lhs.isEmpty && rhs.isEmpty { return .equal }
+		guard let c1 = v1?.prefix(while: { $0 != "+" }).description.components(),
+			  let c2 = v2?.prefix(while: { $0 != "+" }).description.components() else {
 			return .undefined
 		}
 		
@@ -199,7 +191,7 @@ fileprivate extension String {
 			}
 			
 			else {
-				fatalError("Unable to parse version string: \(self)")
+				_ = scanner.scanCharacter()
 			}
 		}
 		
