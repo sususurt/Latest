@@ -64,6 +64,9 @@ final class HomebrewUpdateOperation: UpdateOperation, @unchecked Sendable {
             var environment = ProcessInfo.processInfo.environment
             environment["PATH"] = cask.executable.deletingLastPathComponent().path + ":/usr/bin:/bin:/usr/sbin:/sbin"
             environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
+            // Keep brew itself unchanged, but let it refresh stale cask metadata.
+            // Otherwise brew can skip a version Latest found online and still exit 0.
+            environment["HOMEBREW_FORCE_API_AUTO_UPDATE"] = "1"
             environment["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
             environment["HOMEBREW_NO_ENV_HINTS"] = "1"
             environment["SUDO_ASKPASS"] = "/usr/bin/false"
