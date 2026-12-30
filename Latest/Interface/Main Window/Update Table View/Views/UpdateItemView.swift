@@ -10,26 +10,29 @@
 
 import Cocoa
 
-/// The scubber view holds the applications icon as well as it's name
+/// The scrubber item holds the application icon and name.
 class UpdateItemView: NSScrubberItemView {
 
     let imageView = NSImageView()
-    
-    let textField = NSTextField()
+    let textField = NSTextField(labelWithString: "")
+    private static let iconSize: CGFloat = 20
+    private static let inset: CGFloat = 8
+    private static let spacing: CGFloat = 6
+    private static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+
+    static func width(for name: String) -> CGFloat {
+        let text = (name as NSString).size(withAttributes: [.font: font])
+        return ceil(text.width) + 2 * inset + iconSize + spacing
+    }
     
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         
-		// Pass 0 for default siue
-		self.textField.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        self.textField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        textField.font = Self.font
         self.textField.textColor = NSColor.white
 
         self.imageView.imageScaling = .scaleProportionallyDown
 
-        self.addSubview(self.imageView)
-        self.addSubview(self.textField)
-        
         self.setupLayout()
     }
     
@@ -39,22 +42,19 @@ class UpdateItemView: NSScrubberItemView {
     
     private func setupLayout() {
         let stackView = NSStackView(views: [imageView, textField])
-        
+        stackView.translatesAutoresizingMaskIntoConstraints = false
         stackView.orientation = .horizontal
-        stackView.spacing = 0
+        stackView.spacing = Self.spacing
         stackView.alignment = .centerY
         
         self.addSubview(stackView)
         
         let constraints = [
-            stackView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 0),
-            stackView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: 0),
-            stackView.topAnchor.constraint(equalTo: self.topAnchor, constant: 0),
-            stackView.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: 0),
-            imageView.widthAnchor.constraint(equalTo: imageView.heightAnchor, multiplier: 1.0),
-            imageView.widthAnchor.constraint(equalToConstant: 20),
-            imageView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 5),
-            textField.centerYAnchor.constraint(equalTo: self.centerYAnchor, constant: 1)
+            stackView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.inset),
+            stackView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset),
+            stackView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            imageView.widthAnchor.constraint(equalToConstant: Self.iconSize),
+            imageView.heightAnchor.constraint(equalToConstant: Self.iconSize)
         ]
         
         NSLayoutConstraint.activate(constraints)

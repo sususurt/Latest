@@ -188,7 +188,10 @@ extension App {
 	/// Returns an attributed string that highlights a given search query within this app's name.
 	func highlightedName(for query: String?) -> NSAttributedString {
 		let name = bundle.name
-		let attributedName = NSMutableAttributedString(string: name)
+		// Attributed labels use the paragraph's line break mode, even in a single-line field.
+		let style = NSMutableParagraphStyle()
+		style.lineBreakMode = .byTruncatingTail
+		let attributedName = NSMutableAttributedString(string: name, attributes: [.paragraphStyle: style])
 		
 		if let queryString = query, let selectedRange = name.range(of: queryString, options: .caseInsensitive) {
 			attributedName.addAttribute(.foregroundColor, value: NSColor(resource: .fadedSearchText), range: NSMakeRange(0, attributedName.length))

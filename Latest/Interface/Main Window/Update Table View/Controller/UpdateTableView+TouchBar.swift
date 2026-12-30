@@ -70,6 +70,7 @@ extension UpdateTableViewController: NSTouchBarDelegate {
 
 /// An extension of the Updates Table View that handles the scrubber bar that displays all available updates
 extension UpdateTableViewController: NSScrubberDataSource, NSScrubberDelegate, NSScrubberFlowLayoutDelegate {
+    private static let sectionFont = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize(for: .small))
     
     // MARK: Data Source
     
@@ -94,21 +95,14 @@ extension UpdateTableViewController: NSScrubberDataSource, NSScrubberDelegate, N
     // MARK: Delegate
     
     func scrubber(_ scrubber: NSScrubber, layout: NSScrubberFlowLayout, sizeForItemAt itemIndex: Int) -> NSSize {
-        if self.snapshot.isSectionHeader(at: itemIndex) {
-            return NSSize(width: 100, height: 30)
+        let width: CGFloat
+        switch apps[itemIndex] {
+        case .section(let section):
+            let text = (section.shortTitle as NSString).size(withAttributes: [.font: Self.sectionFont])
+            width = ceil(text.width) + 24
+        case .app(let app):
+            width = UpdateItemView.width(for: app.name)
         }
-        
-        let size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-		let name = self.snapshot.app(at: itemIndex)!.name as NSString
-        let options: NSString.DrawingOptions = [.usesFontLeading, .usesLineFragmentOrigin]
-		let attributes = [NSAttributedString.Key.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]
-        
-        let textRect = name.boundingRect(with: size, options: options, attributes: attributes)
-        
-        var width = 16 // Spacing
-        width += 30 // Image
-        width += Int(textRect.size.width)
-        
         return NSSize(width: width, height: 30)
     }
     
@@ -129,7 +123,7 @@ extension UpdateTableViewController: NSScrubberDataSource, NSScrubberDelegate, N
 	private func view(for section: AppListSnapshot.Section) -> NSScrubberItemView {
         let view = NSScrubberTextItemView()
 		
-		view.textField.font = NSFont.boldSystemFont(ofSize: NSFont.systemFontSize(for: .small))
+		view.textField.font = Self.sectionFont
 		view.textField.textColor = NSColor.secondaryLabelColor
 		view.textField.stringValue = section.shortTitle
 		

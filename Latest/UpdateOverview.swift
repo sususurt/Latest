@@ -157,6 +157,7 @@ private struct OverviewPage: View {
                                 }
                             }
                             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 14))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
                         }
                     }
                     if snapshot.state != .search {
@@ -177,7 +178,8 @@ private struct OverviewPage: View {
                     }
                 }
                 .frame(maxWidth: 460)
-                .padding(.horizontal, 28).padding(.vertical, compact ? 12 : 22)
+                .padding(.horizontal, proxy.size.width < 460 ? 18 : 28)
+                .padding(.vertical, compact ? 12 : 22)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
         }
@@ -245,6 +247,7 @@ private struct OverviewRow: View {
     @State private var hovered = false
 
     var body: some View {
+        let version = app.localizedVersionInformation?.compact(includeNew: app.updateAvailable) ?? "—"
         Button(action: action) {
             HStack(spacing: 10) {
                 Group {
@@ -253,12 +256,15 @@ private struct OverviewRow: View {
                 }.frame(width: 36, height: 36).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.name).fontWeight(.medium)
-                    Text(app.localizedVersionInformation?.compact(includeNew: app.updateAvailable) ?? "—")
+                    Text(version)
+                        .truncationMode(app.updateAvailable ? .head : .middle)
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
                 if showDate {
-                    Text(app.updateDate, format: .dateTime.month().day()).font(.callout).foregroundStyle(.secondary)
+                    Text(app.updateDate, format: .dateTime.month().day())
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(.tertiary)
             }
@@ -268,6 +274,7 @@ private struct OverviewRow: View {
             .background(hovered ? Color.primary.opacity(0.06) : .clear)
         }
         .buttonStyle(.plain)
+        .help(app.name + "\n" + version)
         .onHover { hovered = $0 }
         .onAppear { IconCache.shared.icon(for: app) { icon = $0 } }
     }

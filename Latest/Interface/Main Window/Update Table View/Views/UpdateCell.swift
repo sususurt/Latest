@@ -15,15 +15,11 @@ class UpdateCell: NSTableCellView {
 	
 	// MARK: - View Lifecycle
 	
-	/// The label displaying the current version of the app
+	/// The app name, including any search highlights.
 	@IBOutlet private weak var nameTextField: NSTextField!
 
-    /// The label displaying the current version of the app
-    @IBOutlet private weak var currentVersionTextField: NSTextField!
-    
-	
-	/// The stack view holding the cells contents.
-	@IBOutlet private weak var contentStackView: NSStackView!
+	@IBOutlet private weak var currentVersionTextField: NSTextField!
+	@IBOutlet private weak var informationStack: UpdateInfoStackView!
 	
 	/// The update source gives way to progress while installing.
 	@IBOutlet private weak var statusField: SourceBadgeField!
@@ -35,11 +31,11 @@ class UpdateCell: NSTableCellView {
 	@IBOutlet private weak var supportStateImageView: NSImageView!
 	
 	
-    /// Align with the title and the trailing status, including in right-to-left layouts.
+    /// Keep the separator aligned with the text and far edge, even without an action.
     var separatorSpan: NSRect {
-        let title = convert(nameTextField.alignmentRect(forFrame: nameTextField.frame), from: nameTextField.superview)
-        let status = convert(statusField.alignmentRect(forFrame: statusField.frame), from: statusField.superview)
-        return title.union(status).intersection(bounds)
+        let info = convert(informationStack.bounds, from: informationStack)
+        guard !updateButton.isHidden else { return info }
+        return info.union(convert(updateButton.bounds, from: updateButton)).intersection(bounds)
     }
 
 	// MARK: - Update Progress
@@ -94,6 +90,7 @@ class UpdateCell: NSTableCellView {
 		self.updateTitle()
 		
 		nameTextField.font = .systemFont(ofSize: 13, weight: .semibold)
+		nameTextField.toolTip = app.name
 		statusField.toolTip = dateFormatter.string(from: app.updateDate)
 
 		// Update the contents of the cell
@@ -144,6 +141,27 @@ class UpdateCell: NSTableCellView {
 	}
 }
 
+/// Keep the source with the app information, in the space left by the native action.
+final class UpdateInfoStackView: NSStackView {
+    @IBOutlet private weak var titleLine: NSStackView!
+    @IBOutlet private weak var versionLine: NSStackView!
+    @IBOutlet private weak var statusGroup: NSStackView!
+
+    override func layout() {
+        super.layout()
+        guard let titleLine, let versionLine, let group = statusGroup, bounds.width > 0 else { return }
+        let space = bounds.width - group.fittingSize.width
+        // Fall back to a third line only when neither text fits beside the badge.
+        let line = [titleLine, versionLine].first { row in
+            guard let text = row.arrangedSubviews.first else { return false }
+            return text.intrinsicContentSize.width + row.spacing <= space
+        } ?? self
+        guard !line.arrangedSubviews.contains(group) else { return }
+        group.removeFromSuperview()
+        line.addArrangedSubview(group)
+    }
+}
+
 /// A static text field keeps its localized value available to VoiceOver, even on selected rows.
 final class SourceBadgeField: NSTextField {
     // The vibrant sidebar otherwise composites both the text and fill as one gray mask.
@@ -155,7 +173,7 @@ final class SourceBadgeField: NSTextField {
         let value = source.sourceName ?? fallback
         guard self.source != source || stringValue != value else { return }
         self.source = source
-        font = .systemFont(ofSize: 11, weight: source == .none ? .regular : .medium)
+        font = source == .none ? .systemFont(ofSize: 11) : badgeFont
         textColor = .secondaryLabelColor
         stringValue = value
         invalidateIntrinsicContentSize()
@@ -165,10 +183,12 @@ final class SourceBadgeField: NSTextField {
     override var intrinsicContentSize: NSSize {
         guard source != .none else { return super.intrinsicContentSize }
         let text = (stringValue as NSString).size(withAttributes: [.font: badgeFont])
-        return NSSize(width: ceil(text.width) + 16, height: ceil(text.height) + 5)
+        return NSSize(width: ceil(text.width) + (isCompact ? 10 : 12),
+                      height: ceil(text.height) + (isCompact ? 2 : 3))
     }
 
-    private var badgeFont: NSFont { font ?? .systemFont(ofSize: 11, weight: .medium) }
+    private var isCompact: Bool { controlSize == .small }
+    private var badgeFont: NSFont { .systemFont(ofSize: isCompact ? 9 : 10, weight: .medium) }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -184,16 +204,18 @@ final class SourceBadgeField: NSTextField {
             return
         }
 
-        let radius = bounds.height / 2
+        // Exclude NSTextField's extra space for overhanging glyphs from the fill.
+        let badge = alignmentRect(forFrame: bounds)
+        let radius: CGFloat = isCompact ? 4 : 5
         colors.background.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        NSBezierPath(roundedRect: badge, xRadius: radius, yRadius: radius).fill()
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         style.lineBreakMode = .byTruncatingTail
         let label = NSAttributedString(string: stringValue, attributes: [
             .font: badgeFont, .foregroundColor: colors.foreground, .paragraphStyle: style
         ])
-        label.draw(in: bounds.insetBy(dx: 5, dy: floor((bounds.height - label.size().height) / 2)))
+        label.draw(in: badge.insetBy(dx: 3, dy: floor((badge.height - label.size().height) / 2)))
     }
 }
 
@@ -221,7 +243,7 @@ extension App.Source {
 
         let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let hue = opaque(tint)
-        let fill = surface.blended(withFraction: dark ? 0.055 : 0.10, of: ink) ?? surface
+        let fill = surface.blended(withFraction: dark ? 0.04 : 0.075, of: ink) ?? surface
         let text = surface.blended(withFraction: dark ? 0.72 : 0.78, of: ink) ?? ink
         return (increaseContrast ? ink : text.blended(withFraction: 0.14, of: hue) ?? text,
                 fill.blended(withFraction: 0.075, of: hue) ?? fill)

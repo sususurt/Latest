@@ -33,14 +33,10 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     /// The empty state label centered in the list view indicating that no updates are available
     @IBOutlet weak var placeholderLabel: NSTextField!
 	
-	/// The label indicating how many updates are available
-    @IBOutlet weak var updatesLabel: NSTextField!
-        
     /// The menu displayed on secondary clicks on cells in the list
     @IBOutlet weak var tableViewMenu: NSMenu!
     
-	/// Constraint controlling the top constraint of the table view.
-	@IBOutlet weak var topTableConstraint: NSLayoutConstraint!
+	private var searchTop: NSLayoutConstraint?
 	
 	/// The currently selected app within the UI.
 	var selectedApp: App? {
@@ -66,10 +62,6 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     override func viewDidLoad() {
         super.viewDidLoad()
         
-        if let cell = tableView.makeView(withIdentifier: NSUserInterfaceItemIdentifier(rawValue: "MLMUpdateCellIdentifier"), owner: self) {
-            self.tableView.rowHeight = cell.frame.height
-        }
-                        
 		tableView.gridStyleMask = []
 		searchField.placeholderString = enhancedText("Search apps", "搜索应用")
         self.tableViewMenu.delegate = self
@@ -84,14 +76,11 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		}
 		
 		NotificationCenter.default.addObserver(self, selector: #selector(queueSnapshot), name: .latestQueueChanged, object: nil)
-        self.updatesLabel.isHidden = true
 		noUpdatesTitle = placeholderLabel.stringValue
 		placeholderLabel.font = .preferredFont(forTextStyle: .headline)
 		placeholderLabel.textColor = .labelColor
 		
 		if #available(macOS 26, *) {
-			self.topTableConstraint.constant = 0
-			self.tableView.enclosingScrollView?.contentInsets = .init(top: 78, left: 0, bottom: 0, right: 0)
 			self.tableView.enclosingScrollView?.scrollerInsets = .init(top: 0, left: 0, bottom: 10, right: 0)
 		}
     }
@@ -103,7 +92,10 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
 		self.updateTitleAndBadge()
 		
 		// Setup search field
-        NSLayoutConstraint(item: self.searchField!, attribute: .top, relatedBy: .equal, toItem: self.view.window?.contentLayoutGuide, attribute: .top, multiplier: 1.0, constant: 1).isActive = true
+		if searchTop == nil, let guide = view.window?.contentLayoutGuide as? NSLayoutGuide {
+			searchTop = searchField.topAnchor.constraint(equalTo: guide.topAnchor, constant: 1)
+			searchTop?.isActive = true
+		}
 		self.view.window?.makeFirstResponder(nil)
 	}
 	
@@ -185,7 +177,8 @@ class UpdateTableViewController: NSViewController, NSMenuItemValidation, NSTable
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
 		// Ensure the index is valid
 		guard row >= 0 && row < self.apps.count else { return -1 }
-		return self.snapshot.isSectionHeader(at: row) ? 34 : 50
+		// Auto Layout measures visible rows when a long label needs another line.
+		return snapshot.isSectionHeader(at: row) ? 34 : tableView.rowHeight
     }
     
     func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {

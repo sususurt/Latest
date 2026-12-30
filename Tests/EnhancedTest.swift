@@ -452,18 +452,31 @@ extension EnhancedTest {
         let cell = try XCTUnwrap(list.tableView.makeView(
             withIdentifier: NSUserInterfaceItemIdentifier("MLMUpdateCellIdentifier"), owner: list) as? UpdateCell)
         defer { cell.app = nil }
+        func contents(of view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap { contents(of: $0) }
+        }
+        func frame(_ view: NSView) -> NSRect {
+            var rect = cell.convert(view.alignmentRect(forFrame: view.frame), from: view.superview)
+            if cell.userInterfaceLayoutDirection == .rightToLeft {
+                rect.origin.x = cell.bounds.width - rect.maxX
+            }
+            return rect
+        }
+        func layout(width: CGFloat) {
+            cell.setFrameSize(NSSize(width: width, height: cell.bounds.height))
+            cell.layoutSubtreeIfNeeded()
+            cell.setFrameSize(NSSize(width: width, height: cell.fittingSize.height))
+            cell.layoutSubtreeIfNeeded()
+        }
+        let controls = contents(of: cell)
+        let badge = try XCTUnwrap(controls.compactMap { $0 as? SourceBadgeField }.first)
+        let button = try XCTUnwrap(controls.compactMap { $0 as? UpdateButton }.first)
+        let labels = controls.compactMap { $0 as? NSTextField }.filter { $0 !== badge }
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             cell.appearance = NSAppearance(named: appearance)
             for source in [App.Source.appStore, .sparkle, .homebrew, .none] {
                 cell.app = candidate(source: source)
-                cell.setFrameSize(NSSize(width: 280, height: 50))
-                cell.layoutSubtreeIfNeeded()
-                let status = try XCTUnwrap(cell.subviews.compactMap { $0 as? NSStackView }.first {
-                    $0.arrangedSubviews.contains { $0 is UpdateButton }
-                })
-                let group = try XCTUnwrap(status.arrangedSubviews.first as? NSStackView)
-                let badge = try XCTUnwrap(group.arrangedSubviews.compactMap { $0 as? SourceBadgeField }.first)
-                let button = try XCTUnwrap(status.arrangedSubviews.compactMap { $0 as? UpdateButton }.first)
+                layout(width: 268)
                 cell.backgroundStyle = .emphasized
                 XCTAssertEqual(badge.cell?.backgroundStyle, .emphasized)
                 cell.backgroundStyle = .normal
@@ -472,14 +485,55 @@ extension EnhancedTest {
                 XCTAssertEqual(badge.source, source)
                 XCTAssertEqual(badge.stringValue, source.sourceName ?? badge.toolTip)
                 XCTAssertFalse(button.isHidden)
-                XCTAssertFalse(group.frame.intersects(button.frame))
-                XCTAssertTrue(cell.bounds.contains(status.frame), "\(status.frame)")
-                XCTAssertGreaterThanOrEqual(badge.frame.width, badge.intrinsicContentSize.width - 1)
+                XCTAssertEqual(frame(button).midY, cell.bounds.midY, accuracy: 1)
+                XCTAssertTrue(cell.bounds.contains(frame(button)))
+                XCTAssertGreaterThanOrEqual(frame(badge).width, badge.intrinsicContentSize.width - 1)
+                if source != .none {
+                    XCTAssertLessThanOrEqual(frame(badge).height, 15)
+                }
+                for field in labels + [badge] {
+                    XCTAssertTrue(cell.bounds.contains(frame(field)))
+                    XCTAssertGreaterThanOrEqual(frame(button).minX - frame(field).maxX, 8)
+                }
+                layout(width: 428)
+                let name = try XCTUnwrap(labels.first { $0.stringValue == "Fixture" })
+                XCTAssertEqual(frame(badge).midY, frame(name).midY, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(frame(badge).minX - frame(name).maxX, 5)
                 badge.show(source: .none, fallback: "65%")
+                layout(width: 268)
                 XCTAssertEqual(badge.source, .none)
                 XCTAssertEqual(badge.stringValue, "65%")
+                XCTAssertFalse(frame(badge).intersects(frame(button)))
             }
         }
+
+        let longName = "An unusually long application name for a narrow sidebar"
+        let bundle = App.Bundle(version: Version(versionNumber: "1.9.1234567890", buildNumber: nil),
+                                name: longName, bundleIdentifier: "test.long",
+                                fileURL: URL(fileURLWithPath: "/Applications/Long.app"), source: .homebrew)
+        cell.app = candidate(source: .homebrew, appBundle: bundle)
+        cell.filterQuery = "long"
+        let name = try XCTUnwrap(labels.first { $0.stringValue == longName })
+        let version = try XCTUnwrap(labels.first { $0 !== name })
+        for width: CGFloat in [268, 428, 268] {
+            layout(width: width)
+            for field in [name, version] {
+                XCTAssertGreaterThanOrEqual(frame(field).height, field.intrinsicContentSize.height - 1)
+                XCTAssertFalse(frame(field).intersects(frame(badge)))
+            }
+            XCTAssertFalse(frame(name).intersects(frame(version)))
+            XCTAssertEqual(frame(button).midY, cell.bounds.midY, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(frame(button).minX - frame(badge).maxX, 8)
+            if width == 428 {
+                XCTAssertEqual(frame(badge).midY, frame(version).midY, accuracy: 1)
+            }
+        }
+        cell.app = App(bundle: bundle, update: nil, isIgnored: false)
+        layout(width: 268)
+        XCTAssertTrue(button.isHidden)
+        let inset = cell.userInterfaceLayoutDirection == .rightToLeft
+            ? cell.separatorSpan.minX : cell.bounds.maxX - cell.separatorSpan.maxX
+        XCTAssertEqual(inset, 10, accuracy: 1)
     }
 }
 
