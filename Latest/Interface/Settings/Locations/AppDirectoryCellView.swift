@@ -36,9 +36,11 @@ class AppDirectoryCellView: NSTableCellView {
 	var isReachable: Bool = false
 	
 	private func setUpView() {
+		titleLabel.toolTip = url?.relativePath
 		guard let url else {
 			titleLabel.stringValue = ""
 			iconImageView.image = nil
+			activityIndicator.stopAnimation(nil)
 			appCountLabel.isHidden = true
 			return
 		}

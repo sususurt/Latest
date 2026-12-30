@@ -50,10 +50,15 @@ struct AutomationSettings: View {
                         Toggle(isOn: Binding(get: { model.selected.contains(key) }, set: { enabled in
                             if enabled { model.selected.insert(key) } else { model.selected.remove(key) }
                         })) {
-                            VStack(alignment: .leading) {
-                                Text(app.name)
-                                Text(app.fileURL.path).font(.caption).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(app.name).lineLimit(1)
+                                Text(app.fileURL.path)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
                             }
+                            .help("\(app.name)\n\(app.fileURL.path)")
                         }
                     }
                 }
@@ -66,6 +71,6 @@ struct AutomationSettings: View {
         }
         .formStyle(.grouped)
         .toggleStyle(.switch)
-        .frame(width: 510, height: 505)
+        .frame(width: 440, height: 505)
     }
 }
