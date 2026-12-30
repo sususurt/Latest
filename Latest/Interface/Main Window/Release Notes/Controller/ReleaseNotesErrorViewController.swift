@@ -26,6 +26,10 @@ class ReleaseNotesErrorViewController: NSViewController {
 		} else {
 			descriptionTextField.stringValue = error.localizedDescription
 		}
+		for case let field? in [titleTextField, descriptionTextField] {
+			field.cell?.truncatesLastVisibleLine = true
+			field.toolTip = field.stringValue
+		}
     }
     
 }

@@ -21,6 +21,8 @@ class ReleaseNotesTextViewController: NSViewController {
     
     override func viewDidLoad() {
         super.viewDidLoad()
+        textView.enclosingScrollView?.automaticallyAdjustsContentInsets = false
+        textView.textContainer?.widthTracksTextView = true
         if #available(macOS 26, *) {
             // WebKit imports both NSTextList metadata and literal tab-delimited markers.
             // Tell TextKit to use those markers instead of drawing a second set.
@@ -36,16 +38,14 @@ class ReleaseNotesTextViewController: NSViewController {
         self.textView.textStorage?.setAttributedString(text)
     }
     
-    /// Updates the text views scroll insets
+    /// Keep the same content just below the header when its height changes.
     func updateInsets(with inset: CGFloat) {
-        let scrollView = self.textView.enclosingScrollView
-        
-        scrollView?.automaticallyAdjustsContentInsets = false
-        scrollView?.contentInsets = NSEdgeInsetsMake(inset + contentInset, contentInset, contentInset, contentInset)
-		scrollView?.scrollerInsets = NSEdgeInsetsMake(-contentInset, -contentInset, -contentInset, -contentInset)
-        
-        self.view.layout()
-        scrollView?.documentView?.scroll(CGPoint(x: 0, y: -(inset + contentInset)))
+        let top = inset + contentInset
+        guard let scrollView = textView.enclosingScrollView, scrollView.contentInsets.top != top else { return }
+        let offset = scrollView.contentView.bounds.minY + scrollView.contentInsets.top
+        scrollView.contentInsets = NSEdgeInsetsMake(top, contentInset, contentInset, contentInset)
+        scrollView.scrollerInsets = NSEdgeInsetsMake(-contentInset, -contentInset, -contentInset, -contentInset)
+        textView.scroll(CGPoint(x: 0, y: offset - top))
     }
     
     // MARK: - Private Methods

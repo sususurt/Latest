@@ -143,6 +143,9 @@ class ReleaseNotesViewController: NSViewController {
     
     @IBOutlet weak var appInfoBackgroundView: NSVisualEffectView!
     @IBOutlet weak var appInfoContentView: NSStackView!
+    @IBOutlet private weak var metadataStack: NSStackView!
+    @IBOutlet private weak var titleStack: NSStackView!
+    @IBOutlet private weak var sourceStack: NSStackView!
     
     @IBOutlet weak var updateButton: UpdateButton!
 	@IBOutlet weak var externalUpdateLabel: NSTextField!
@@ -172,12 +175,24 @@ class ReleaseNotesViewController: NSViewController {
 	weak var list: UpdateTableViewController?
 	private var overview: NSHostingController<UpdateOverview>?
 	private var headerTop: NSLayoutConstraint?
+    private var versionWidth: CGFloat = 0
+    private var dateWidth: CGFloat = 0
 
     // MARK: - View Lifecycle
     
     override func viewDidLoad() {
         super.viewDidLoad()
         view.wantsLayer = true
+        appNameTextField.font = .systemFont(ofSize: 20, weight: .bold)
+        appVersionTextField.font = .systemFont(ofSize: 13, weight: .medium)
+        appDateTextField.font = .systemFont(ofSize: 12)
+        externalUpdateLabel.maximumNumberOfLines = 2
+        externalUpdateLabel.cell?.truncatesLastVisibleLine = true
+
+        // The action can resize independently, after the parent view has finished laying out.
+        metadataStack.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(fitHeaderText),
+                                               name: NSView.frameDidChangeNotification, object: metadataStack)
     }
 
     override func viewWillAppear() {
@@ -187,14 +202,37 @@ class ReleaseNotesViewController: NSViewController {
 			headerTop = appInfoContentView.topAnchor.constraint(equalTo: guide.topAnchor, constant: 8)
 			headerTop?.isActive = true
 		}
-		appNameTextField.font = .systemFont(ofSize: 20, weight: .bold)
-		appVersionTextField.font = .systemFont(ofSize: 13, weight: .medium)
-		appDateTextField.font = .systemFont(ofSize: 12)
 		if app == nil { showOverview() }
 	}
-	
-    
-    
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        updateInsets()
+    }
+
+    @objc private func fitHeaderText() {
+        guard let app else { return }
+        let available = metadataStack.bounds.width
+        if !supportStateButton.isHidden, let cell = supportStateButton.cell as? SupportStatusButtonCell {
+            let fits = appNameTextField.intrinsicContentSize.width + titleStack.spacing + cell.expandedWidth <= available
+            let position: NSControl.ImagePosition = fits ? .imageLeading : .imageOnly
+            if supportStateButton.imagePosition != position {
+                supportStateButton.imagePosition = position
+            }
+        }
+        if let version = app.localizedVersionInformation {
+            let text = available < versionWidth ? version.compact(includeNew: app.updateAvailable)
+                                                : version.combined(includeNew: app.updateAvailable)
+            if appVersionTextField.stringValue != text { appVersionTextField.stringValue = text }
+        }
+        if let date = app.latestUpdateDate {
+            let badgeWidth = sourceBadge.isHidden ? 0 : sourceBadge.intrinsicContentSize.width + sourceStack.spacing
+            let text = available < dateWidth + badgeWidth ? date.formatted(date: .numeric, time: .omitted)
+                                                          : appDateFormatter.string(from: date)
+            if appDateTextField.stringValue != text { appDateTextField.stringValue = text }
+        }
+    }
+
     // MARK: - Actions
     
     @objc func update(_ sender: NSButton) {
@@ -279,6 +317,8 @@ class ReleaseNotesViewController: NSViewController {
         
 		// Version Information
 		appVersionTextField.stringValue = app.localizedVersionInformation?.combined(includeNew: app.updateAvailable) ?? ""
+		versionWidth = appVersionTextField.intrinsicContentSize.width
+		appVersionTextField.isHidden = appVersionTextField.stringValue.isEmpty
 		appVersionTextField.toolTip = appVersionTextField.stringValue
 		appNameTextField.toolTip = app.name
 		
@@ -287,6 +327,8 @@ class ReleaseNotesViewController: NSViewController {
 		if !self.supportStateButton.isHidden {
 			self.supportStateButton.title = app.source.supportState.compactLabel
 			self.supportStateButton.image = app.source.supportState.statusImage
+			self.supportStateButton.toolTip = app.source.supportState.label
+			self.supportStateButton.setAccessibilityLabel(app.source.supportState.label)
 		}
 		
 		// Icon
@@ -299,8 +341,10 @@ class ReleaseNotesViewController: NSViewController {
 		sourceBadge.isHidden = app.source == .none
 		let date = app.latestUpdateDate.map(appDateFormatter.string(from:))
 		appDateTextField.stringValue = date ?? ""
+		dateWidth = appDateTextField.intrinsicContentSize.width
 		appDateTextField.toolTip = date
 		appDateTextField.isHidden = date == nil
+		sourceStack.isHidden = sourceBadge.isHidden && appDateTextField.isHidden
 		
 		// Update Action
 		if app.updateAvailable, let name = app.externalUpdaterName {
@@ -308,10 +352,10 @@ class ReleaseNotesViewController: NSViewController {
 		} else {
 			externalUpdateLabel.stringValue = ""
 		}
-        
-        
+
 		externalUpdateLabel.isHidden = externalUpdateLabel.stringValue.isEmpty
-        self.updateInsets()
+		externalUpdateLabel.toolTip = externalUpdateLabel.isHidden ? nil : externalUpdateLabel.stringValue
+		fitHeaderText()
     }
 	
 	func showOverview() {

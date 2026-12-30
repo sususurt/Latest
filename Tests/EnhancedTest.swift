@@ -247,6 +247,26 @@ extension EnhancedTest {
         XCTAssertEqual(controller.textView.string, "Release notes")
         XCTAssertEqual(controller.textView.textStorage?.attribute(.link, at: 0, effectiveRange: nil) as? URL, link)
     }
+
+    @MainActor
+    func testReleaseNotesKeepReadingPositionWhenHeaderHeightChanges() throws {
+        let controller = try XCTUnwrap(ReleaseNotesTextViewController.fromStoryboard())
+        let scroll = try XCTUnwrap(controller.view as? NSScrollView)
+        controller.set(NSAttributedString(string: String(repeating: "Release notes\n", count: 100)))
+        controller.updateInsets(with: 140)
+        scroll.layoutSubtreeIfNeeded()
+        XCTAssertEqual(scroll.contentView.bounds.minY, -scroll.contentInsets.top, accuracy: 1)
+
+        controller.textView.scroll(NSPoint(x: 0, y: 120))
+        let offset = scroll.contentView.bounds.minY + scroll.contentInsets.top
+        XCTAssertGreaterThan(offset, 0)
+        for height: CGFloat in [140, 160, 130] {
+            controller.updateInsets(with: height)
+            scroll.layoutSubtreeIfNeeded()
+            XCTAssertEqual(scroll.contentInsets.top, height + controller.contentInset)
+            XCTAssertEqual(scroll.contentView.bounds.minY + scroll.contentInsets.top, offset, accuracy: 1)
+        }
+    }
 }
 
 extension EnhancedTest {
